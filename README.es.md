@@ -6,15 +6,16 @@ Esta variante de **Evolution API 2.3.7** corre con Bun y funciona sin registrar 
 
 ## Rendimiento
 
-Usa 44 % menos RAM en reposo que la versión oficial con Node, a una velocidad prácticamente igual.
+Compilada a código de máquina, usa 64 % menos RAM en reposo que la versión oficial con Node. Sin compilar, usa 44 % menos. La velocidad de respuesta es prácticamente la misma.
 
-| RAM | Oficial | Esta versión | Ahorro |
+| | Oficial | Con Bun | Compilada |
 |---|---|---|---|
-| En reposo | 260 MB | **146 MB** | 44 % |
-| Pico con carga | 289 MB | **188 MB** | 35 % |
-| 3 s después | 289 MB | **175 MB** | 40 % |
+| RAM en reposo | 260 MB | 146 MB | **94 MB** |
+| RAM pico con carga | 289 MB | 188 MB | **113 MB** |
+| RAM 3 s después | 289 MB | 175 MB | **111 MB** |
+| Arranque | 1.7 s | 0.7 s | **0.2 s** |
 
-Oficial: Evolution API 2.3.7 con Node.js 26. Esta versión: con Bun 1.5.0 y lo opcional apagado. Mediana de 3 corridas de 4,000 peticiones a la API, sin un teléfono conectado. La velocidad y cómo se midió están en [RENDIMIENTO.md](RENDIMIENTO.md).
+Oficial: Evolution API 2.3.7 con Node.js 26. Las otras dos: esta versión con Bun 1.5.0 y lo opcional apagado. Mediana de 3 corridas de 4,000 peticiones a la API, sin un teléfono conectado. La velocidad y cómo se midió están en [RENDIMIENTO.md](RENDIMIENTO.md).
 
 ## Cambios de esta versión
 
@@ -37,6 +38,17 @@ bun run start:bun
 ```
 
 Bun aplica el [parche de Baileys](patches/baileys@7.0.0-rc.9.patch) durante la instalación. Comprueba el servidor en la raíz de `SERVER_URL` y envía la clave en el encabezado `apikey` al consultar `/instance/fetchInstances`.
+
+### Compilar a código de máquina (opcional)
+
+Con Bun 1.5.0 o posterior puedes compilar el servidor en un solo ejecutable, que usa menos memoria y arranca más rápido. Hazlo después de `bun run build`:
+
+```sh
+bun run build:native
+bun run start:native
+```
+
+Bun todavía considera experimental este compilador. El ejecutable solo funciona en la carpeta y el sistema donde se creó, así que conserva los archivos del proyecto y vuelve a compilar después de cada actualización.
 
 ## Documentación original
 

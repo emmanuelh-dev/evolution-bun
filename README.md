@@ -6,15 +6,16 @@ This variant of **Evolution API 2.3.7** runs on Bun and works without registerin
 
 ## Performance
 
-It uses 44% less RAM at idle than the official version on Node, at practically the same speed.
+Compiled to machine code, it uses 64% less RAM at idle than the official version on Node. Without compiling, it uses 44% less. The response speed is practically the same.
 
-| RAM | Official | This version | Savings |
+| | Official | On Bun | Compiled |
 |---|---|---|---|
-| Idle | 260 MB | **146 MB** | 44% |
-| Peak under load | 289 MB | **188 MB** | 35% |
-| 3 s after the load | 289 MB | **175 MB** | 40% |
+| Idle RAM | 260 MB | 146 MB | **94 MB** |
+| Peak RAM under load | 289 MB | 188 MB | **113 MB** |
+| RAM 3 s after the load | 289 MB | 175 MB | **111 MB** |
+| Startup | 1.7 s | 0.7 s | **0.2 s** |
 
-Official: Evolution API 2.3.7 on Node.js 26. This version: on Bun 1.5.0 with every optional feature off. Median of 3 runs of 4,000 API requests, with no phone connected. See [PERFORMANCE.md](PERFORMANCE.md) for speed and how it was measured.
+Official: Evolution API 2.3.7 on Node.js 26. The other two: this version with Bun 1.5.0 and every optional feature off. Median of 3 runs of 4,000 API requests, with no phone connected. See [PERFORMANCE.md](PERFORMANCE.md) for speed and how it was measured.
 
 ## What this version changes
 
@@ -37,6 +38,17 @@ bun run start:bun
 ```
 
 Bun applies the [Baileys patch](patches/baileys@7.0.0-rc.9.patch) during installation. Check the server at the root of `SERVER_URL`, and send the key in the `apikey` header when you request `/instance/fetchInstances`.
+
+### Compile to machine code (optional)
+
+With Bun 1.5.0 or later you can compile the server into a single executable, which uses less memory and starts faster. Run it after `bun run build`:
+
+```sh
+bun run build:native
+bun run start:native
+```
+
+Bun still marks this compiler as experimental. The executable only works in the folder and on the system where it was built, so keep the project files and build again after every update.
 
 ## Original documentation
 
