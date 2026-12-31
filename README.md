@@ -23,6 +23,10 @@ bun run start:bun
 
 Bun aplica el [parche de Baileys](patches/baileys@7.0.0-rc.9.patch) durante la instalación. Comprueba el servidor en la raíz de `SERVER_URL` y envía la clave en el encabezado `apikey` al consultar `/instance/fetchInstances`.
 
+## Rendimiento
+
+Con Bun usa 23 % menos RAM en reposo que la versión oficial con Node. Las cifras y cómo se midieron están en [RENDIMIENTO.md](RENDIMIENTO.md).
+
 ## Documentación original
 
 <div align="center">
