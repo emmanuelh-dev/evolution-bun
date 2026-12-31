@@ -76,7 +76,6 @@ import {
   S3,
 } from '@config/env.config';
 import { BadRequestException, InternalServerErrorException, NotFoundException } from '@exceptions';
-import ffmpegPath from '@ffmpeg-installer/ffmpeg';
 import { Boom } from '@hapi/boom';
 import { createId as cuid } from '@paralleldrive/cuid2';
 import { Instance, Message } from '@prisma/client';
@@ -84,6 +83,7 @@ import { createJid } from '@utils/createJid';
 import { fetchLatestWaWebVersion } from '@utils/fetchLatestWaWebVersion';
 import { makeProxyAgent, makeProxyAgentUndici } from '@utils/makeProxyAgent';
 import { getOnWhatsappCache, saveOnWhatsappCache } from '@utils/onWhatsappCache';
+import { optionalModules } from '@utils/optionalModules';
 import { status } from '@utils/renderStatus';
 import { sendTelemetry } from '@utils/sendTelemetry';
 import useMultiFileAuthStatePrisma from '@utils/use-multi-file-auth-state-prisma';
@@ -137,18 +137,15 @@ import { spawn } from 'child_process';
 import { isArray, isBase64, isURL } from 'class-validator';
 import { createHash } from 'crypto';
 import EventEmitter2 from 'eventemitter2';
-import ffmpeg from 'fluent-ffmpeg';
 import FormData from 'form-data';
 import Long from 'long';
 import mimeTypes from 'mime-types';
 import NodeCache from 'node-cache';
-import cron from 'node-cron';
 import { release } from 'os';
 import { join } from 'path';
 import P from 'pino';
 import qrcode, { QRCodeToDataURLOptions } from 'qrcode';
 import qrcodeTerminal from 'qrcode-terminal';
-import sharp from 'sharp';
 import { PassThrough, Readable } from 'stream';
 import { v4 } from 'uuid';
 
@@ -2782,7 +2779,7 @@ export class BaileysStartupService extends ChannelStartupService {
           imageBuffer = Buffer.from(mediaMessage.media, 'base64');
         }
 
-        mediaInput = await sharp(imageBuffer).jpeg().toBuffer();
+        mediaInput = await optionalModules.sharp()(imageBuffer).jpeg().toBuffer();
         mediaMessage.fileName ??= 'image.jpg';
         mediaMessage.mimetype = 'image/jpeg';
       } else {
@@ -2938,9 +2935,9 @@ export class BaileysStartupService extends ChannelStartupService {
       const isAnimated = this.isAnimated(image, imageBuffer);
 
       if (isAnimated) {
-        return await sharp(imageBuffer, { animated: true }).webp({ quality: 80 }).toBuffer();
+        return await optionalModules.sharp()(imageBuffer, { animated: true }).webp({ quality: 80 }).toBuffer();
       } else {
-        return await sharp(imageBuffer).webp().toBuffer();
+        return await optionalModules.sharp()(imageBuffer).webp().toBuffer();
       }
     } catch (error) {
       console.error('Erro ao converter a imagem para WebP:', error);
@@ -3055,7 +3052,7 @@ export class BaileysStartupService extends ChannelStartupService {
     }
 
     return new Promise<Buffer>((resolve, reject) => {
-      const ffmpegProcess = spawn(ffmpegPath.path, [
+      const ffmpegProcess = spawn(optionalModules.ffmpegInstaller().path, [
         '-i',
         'pipe:0',
         '-vn',
@@ -3167,7 +3164,8 @@ export class BaileysStartupService extends ChannelStartupService {
           reject(error);
         });
 
-        ffmpeg.setFfmpegPath(ffmpegPath.path);
+        const ffmpeg = optionalModules.ffmpeg();
+        ffmpeg.setFfmpegPath(optionalModules.ffmpegInstaller().path);
 
         let command = ffmpeg(inputAudioStream);
 
@@ -4731,7 +4729,7 @@ export class BaileysStartupService extends ChannelStartupService {
       const cronKey = `chatwoot:syncLostMessages`;
       await this.chatwootService.getCache()?.hSet(cronKey, this.instance.name, cronId);
 
-      const task = cron.schedule('0,30 * * * *', async () => {
+      const task = optionalModules.nodeCron().schedule('0,30 * * * *', async () => {
         // Check ID before executing (only if cache is available)
         const cache = this.chatwootService.getCache();
         if (cache) {

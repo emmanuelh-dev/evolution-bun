@@ -7,7 +7,8 @@ import { configService, Openai } from '@config/env.config';
 import { Logger } from '@config/logger.config';
 import { BadRequestException } from '@exceptions';
 import { IntegrationSession, OpenaiBot } from '@prisma/client';
-import OpenAI from 'openai';
+import { optionalModules } from '@utils/optionalModules';
+import type OpenAI from 'openai';
 
 import { BaseChatbotController } from '../../base-chatbot.controller';
 
@@ -469,7 +470,7 @@ export class OpenaiController extends BaseChatbotController<OpenaiBot, OpenaiDto
     }
 
     try {
-      this.client = new OpenAI({ apiKey });
+      this.client = new (optionalModules.openai().default)({ apiKey });
 
       const models: any = await this.client.models.list();
 

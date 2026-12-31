@@ -238,6 +238,7 @@ const result = await this.prismaRepository.instance.findUnique({
 - **Trigger system**: Support keyword, regex, and advanced triggers
 - **Session management**: Handle conversation state per user
 - **Available integrations**: EvolutionBot, OpenAI, Dify, Typebot, Chatwoot, Flowise, N8N, EvoAI
+- **Optional packages**: Load them through `src/utils/optionalModules.ts`, never with a top-level `import` (only `import type`), so a feature that is off in `.env` uses no memory
 
 ### Event Integration
 - **Internal events**: EventEmitter2 for application events

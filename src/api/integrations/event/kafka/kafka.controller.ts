@@ -2,7 +2,8 @@ import { PrismaRepository } from '@api/repository/repository.service';
 import { WAMonitoringService } from '@api/services/monitor.service';
 import { configService, Kafka, Log } from '@config/env.config';
 import { Logger } from '@config/logger.config';
-import { Consumer, ConsumerConfig, Kafka as KafkaJS, KafkaConfig, Producer, ProducerConfig } from 'kafkajs';
+import { optionalModules } from '@utils/optionalModules';
+import type { Consumer, ConsumerConfig, Kafka as KafkaJS, KafkaConfig, Producer, ProducerConfig } from 'kafkajs';
 
 import { EmitData, EventController, EventControllerInterface } from '../event.controller';
 
@@ -62,7 +63,7 @@ export class KafkaController extends EventController implements EventControllerI
         };
       }
 
-      this.kafkaClient = new KafkaJS(clientConfig);
+      this.kafkaClient = new (optionalModules.kafka().Kafka)(clientConfig);
 
       // Initialize producer
       const producerConfig: ProducerConfig = {

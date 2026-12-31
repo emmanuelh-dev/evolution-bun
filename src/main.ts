@@ -18,7 +18,7 @@ import {
 import { onUnexpectedError } from '@config/error.config';
 import { Logger } from '@config/logger.config';
 import { ROOT_DIR } from '@config/path.config';
-import * as Sentry from '@sentry/node';
+import { optionalModules } from '@utils/optionalModules';
 import { ServerUP } from '@utils/server-up';
 import axios from 'axios';
 import compression from 'compression';
@@ -154,7 +154,7 @@ async function bootstrap() {
 
     // Add this after all routes,
     // but before any and other error-handling middlewares are defined
-    Sentry.setupExpressErrorHandler(app);
+    optionalModules.sentry().setupExpressErrorHandler(app);
   }
 
   server.listen({ port: httpServer.PORT, host: httpServer.HOST }, () =>

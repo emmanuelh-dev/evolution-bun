@@ -4,18 +4,19 @@ Esta variante de **Evolution API 2.3.7** corre con Bun y funciona sin registrar 
 
 ## Rendimiento
 
-Con Bun usa 23 % menos RAM en reposo que la versión oficial con Node, a una velocidad prácticamente igual.
+Usa 44 % menos RAM en reposo que la versión oficial con Node, a una velocidad prácticamente igual.
 
-| RAM | Node | Bun | Ahorro |
+| RAM | Oficial | Esta versión | Ahorro |
 |---|---|---|---|
-| En reposo | 260 MB | **200 MB** | 23 % |
-| Pico con carga | 289 MB | **250 MB** | 14 % |
-| 3 s después | 289 MB | **227 MB** | 22 % |
+| En reposo | 260 MB | **146 MB** | 44 % |
+| Pico con carga | 289 MB | **188 MB** | 35 % |
+| 3 s después | 289 MB | **175 MB** | 40 % |
 
-Node: Evolution API 2.3.7 oficial con Node.js 26. Bun: esta versión con Bun 1.5.0. Mediana de 3 corridas de 4,000 peticiones a la API, sin un teléfono conectado. La velocidad y cómo se midió están en [RENDIMIENTO.md](RENDIMIENTO.md).
+Oficial: Evolution API 2.3.7 con Node.js 26. Esta versión: con Bun 1.5.0 y lo opcional apagado. Mediana de 3 corridas de 4,000 peticiones a la API, sin un teléfono conectado. La velocidad y cómo se midió están en [RENDIMIENTO.md](RENDIMIENTO.md).
 
 ## Cambios de esta versión
 
+- Carga solo lo que activas en el `.env`. Lo opcional (Chatwoot, OpenAI, Kafka, RabbitMQ, NATS, SQS, Pusher, WebSocket, Redis, S3 y Sentry) viene apagado y no ocupa memoria hasta que lo enciendes.
 - Solicita el historial de un chat individual con `POST /chat/fetchHistory/{instance}` y el campo `jid` en el cuerpo JSON.
 - Omite las fotos al listar grupos con `getPictures=false`.
 - Entrega imágenes al webhook incluso cuando el almacenamiento S3 no devuelve una URL y procesa ediciones de mensajes.
@@ -23,7 +24,7 @@ Node: Evolution API 2.3.7 oficial con Node.js 26. Bun: esta versión con Bun 1.5
 
 ## Instalación con Bun
 
-Usa Bun 1.3.11, Node.js 22 para las herramientas de compilación y una base PostgreSQL 16 vacía. Copia `.env.example` a `.env` y configura `DATABASE_PROVIDER=postgresql`, `DATABASE_CONNECTION_URI`, `SERVER_URL` y una clave propia en `AUTHENTICATION_API_KEY`. Para una instalación local sin Redis, usa `CACHE_REDIS_ENABLED=false` y `CACHE_LOCAL_ENABLED=true`.
+Usa Bun 1.3.11, Node.js 22 para las herramientas de compilación y una base PostgreSQL 16 vacía. Copia `.env.example` a `.env` y configura `DATABASE_PROVIDER=postgresql`, `DATABASE_CONNECTION_URI`, `SERVER_URL` y una clave propia en `AUTHENTICATION_API_KEY`. Todo lo opcional viene apagado: pon en `true` solo lo que uses. La caché se guarda en memoria; para usar Redis, pon `CACHE_REDIS_ENABLED=true`.
 
 ```sh
 bun install --frozen-lockfile
@@ -129,6 +130,8 @@ We value community input and feedback to continuously improve Evolution API:
 - **Security Contact**: contato@evolution-api.com
 
 ## Telemetry Notice
+
+> En esta versión la telemetría viene apagada. Se activa con `TELEMETRY_ENABLED=true`.
 
 To continuously improve our services, we have implemented telemetry that collects data on the routes used, the most accessed routes, and the version of the API in use. We would like to assure you that no sensitive or personal data is collected during this process. The telemetry helps us identify improvements and provide a better experience for users.
 

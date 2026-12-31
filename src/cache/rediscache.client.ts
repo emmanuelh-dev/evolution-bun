@@ -1,6 +1,7 @@
 import { CacheConf, CacheConfRedis, configService } from '@config/env.config';
 import { Logger } from '@config/logger.config';
-import { createClient, RedisClientType } from 'redis';
+import { optionalModules } from '@utils/optionalModules';
+import type { RedisClientType } from 'redis';
 
 class Redis {
   private logger = new Logger('Redis');
@@ -16,7 +17,7 @@ class Redis {
     if (this.connected) {
       return this.client;
     } else {
-      this.client = createClient({
+      this.client = optionalModules.redis().createClient({
         url: this.conf.URI,
       });
 

@@ -2,14 +2,15 @@ import { PrismaRepository } from '@api/repository/repository.service';
 import { WAMonitoringService } from '@api/services/monitor.service';
 import { configService, Log, Nats } from '@config/env.config';
 import { Logger } from '@config/logger.config';
-import { connect, NatsConnection, StringCodec } from 'nats';
+import { optionalModules } from '@utils/optionalModules';
+import type { Codec, NatsConnection } from 'nats';
 
 import { EmitData, EventController, EventControllerInterface } from '../event.controller';
 
 export class NatsController extends EventController implements EventControllerInterface {
   public natsClient: NatsConnection | null = null;
   private readonly logger = new Logger('NatsController');
-  private readonly sc = StringCodec();
+  private sc: Codec<string>;
 
   constructor(prismaRepository: PrismaRepository, waMonitor: WAMonitoringService) {
     super(prismaRepository, waMonitor, configService.get<Nats>('NATS')?.ENABLED, 'nats');
@@ -23,6 +24,9 @@ export class NatsController extends EventController implements EventControllerIn
     try {
       const uri = configService.get<Nats>('NATS').URI;
 
+      const { connect, StringCodec } = optionalModules.nats();
+
+      this.sc = StringCodec();
       this.natsClient = await connect({ servers: uri });
 
       this.logger.info('NATS initialized');

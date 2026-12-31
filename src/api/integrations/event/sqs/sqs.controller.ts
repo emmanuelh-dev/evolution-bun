@@ -1,9 +1,10 @@
 import * as s3Service from '@api/integrations/storage/s3/libs/minio.server';
 import { PrismaRepository } from '@api/repository/repository.service';
 import { WAMonitoringService } from '@api/services/monitor.service';
-import { CreateQueueCommand, DeleteQueueCommand, ListQueuesCommand, SQS } from '@aws-sdk/client-sqs';
+import type { SQS } from '@aws-sdk/client-sqs';
 import { configService, HttpServer, Log, S3, Sqs } from '@config/env.config';
 import { Logger } from '@config/logger.config';
+import { optionalModules } from '@utils/optionalModules';
 
 import { EmitData, EventController, EventControllerInterface } from '../event.controller';
 import { EventDto } from '../event.dto';
@@ -22,6 +23,8 @@ export class SqsController extends EventController implements EventControllerInt
     }
 
     const awsConfig = configService.get<Sqs>('SQS');
+
+    const { SQS } = optionalModules.sqs();
 
     this.sqs = new SQS({
       credentials: {
@@ -222,7 +225,7 @@ export class SqsController extends EventController implements EventControllerInt
         const queueName = `${prefixName}_${normalizedEvent}.fifo`;
         try {
           const isGlobalEnabled = sqsConfig.GLOBAL_ENABLED;
-          const createCommand = new CreateQueueCommand({
+          const createCommand = new (optionalModules.sqs().CreateQueueCommand)({
             QueueName: queueName,
             Attributes: {
               FifoQueue: 'true',
@@ -247,7 +250,7 @@ export class SqsController extends EventController implements EventControllerInt
     let existingQueues: string[] = [];
 
     try {
-      const listCommand = new ListQueuesCommand({
+      const listCommand = new (optionalModules.sqs().ListQueuesCommand)({
         QueueNamePrefix: `${prefixName}_`,
       });
 
@@ -279,7 +282,7 @@ export class SqsController extends EventController implements EventControllerInt
   // Para uma futura feature de exclusão forçada das queues
   private async removeQueuesByInstance(prefixName: string) {
     try {
-      const listCommand = new ListQueuesCommand({
+      const listCommand = new (optionalModules.sqs().ListQueuesCommand)({
         QueueNamePrefix: `${prefixName}_`,
       });
       const listData = await this.sqs.send(listCommand);
@@ -291,7 +294,7 @@ export class SqsController extends EventController implements EventControllerInt
 
       for (const queueUrl of listData.QueueUrls) {
         try {
-          const deleteCommand = new DeleteQueueCommand({ QueueUrl: queueUrl });
+          const deleteCommand = new (optionalModules.sqs().DeleteQueueCommand)({ QueueUrl: queueUrl });
           await this.sqs.send(deleteCommand);
           this.logger.info(`Queue ${queueUrl} deleted`);
         } catch (err: any) {

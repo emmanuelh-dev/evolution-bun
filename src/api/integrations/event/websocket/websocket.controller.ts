@@ -2,8 +2,9 @@ import { PrismaRepository } from '@api/repository/repository.service';
 import { WAMonitoringService } from '@api/services/monitor.service';
 import { Auth, configService, Cors, Log, Websocket } from '@config/env.config';
 import { Logger } from '@config/logger.config';
+import { optionalModules } from '@utils/optionalModules';
 import { Server } from 'http';
-import { Server as SocketIO } from 'socket.io';
+import type { Server as SocketIO } from 'socket.io';
 
 import { EmitData, EventController, EventControllerInterface } from '../event.controller';
 
@@ -23,7 +24,7 @@ export class WebsocketController extends EventController implements EventControl
       return;
     }
 
-    this.socket = new SocketIO(httpServer, {
+    this.socket = new (optionalModules.socketIo().Server)(httpServer, {
       cors: { origin: this.cors },
       allowRequest: async (req, callback) => {
         try {

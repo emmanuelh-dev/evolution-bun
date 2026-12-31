@@ -1,7 +1,8 @@
 import { ConfigService, S3 } from '@config/env.config';
 import { Logger } from '@config/logger.config';
 import { BadRequestException } from '@exceptions';
-import * as MinIo from 'minio';
+import { optionalModules } from '@utils/optionalModules';
+import type * as MinIo from 'minio';
 import { join } from 'path';
 import { Readable, Transform } from 'stream';
 
@@ -15,7 +16,7 @@ interface Metadata extends MinIo.ItemBucketMetadata {
 
 const minioClient = (() => {
   if (BUCKET?.ENABLE) {
-    return new MinIo.Client({
+    return new (optionalModules.minio().Client)({
       endPoint: BUCKET.ENDPOINT,
       port: BUCKET.PORT,
       useSSL: BUCKET.USE_SSL,

@@ -4,7 +4,7 @@ import { postgresClient } from '@api/integrations/chatbot/chatwoot/libs/postgres
 import { ChatwootService } from '@api/integrations/chatbot/chatwoot/services/chatwoot.service';
 import { Chatwoot, configService } from '@config/env.config';
 import { Logger } from '@config/logger.config';
-import { inbox } from '@figuro/chatwoot-sdk';
+import type { inbox } from '@figuro/chatwoot-sdk';
 import { Chatwoot as ChatwootModel, Contact, Message } from '@prisma/client';
 import { proto } from 'baileys';
 

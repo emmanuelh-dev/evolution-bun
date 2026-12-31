@@ -1,5 +1,6 @@
+import { optionalModules } from '@utils/optionalModules';
 import { ConnectionState, WAConnectionState, WASocket } from 'baileys';
-import { io, Socket } from 'socket.io-client';
+import type { Socket } from 'socket.io-client';
 
 import { ClientToServerEvents, ServerToClientEvents } from './transport.type';
 
@@ -13,10 +14,12 @@ export const useVoiceCallsBaileys = async (
 ) => {
   baileys_connection_state = status ?? 'close';
 
-  const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io('https://devices.wavoip.com/baileys', {
-    transports: ['websocket'],
-    path: `/${wavoip_token}/websocket`,
-  });
+  const socket: Socket<ServerToClientEvents, ClientToServerEvents> = optionalModules
+    .socketIoClient()
+    .io('https://devices.wavoip.com/baileys', {
+      transports: ['websocket'],
+      path: `/${wavoip_token}/websocket`,
+    });
 
   socket.on('connect', () => {
     if (logger) console.log('[*] - Wavoip connected', socket.id);

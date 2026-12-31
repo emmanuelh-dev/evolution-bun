@@ -1,8 +1,6 @@
 import { Chatwoot, configService } from '@config/env.config';
 import { Logger } from '@config/logger.config';
-import postgresql from 'pg';
-
-const { Pool } = postgresql;
+import { optionalModules } from '@utils/optionalModules';
 
 class Postgres {
   private logger = new Logger('Postgres');
@@ -13,6 +11,8 @@ class Postgres {
     if (this.connected) {
       return this.pool;
     } else {
+      const { Pool } = optionalModules.postgres();
+
       this.pool = new Pool({
         connectionString,
         ssl: {

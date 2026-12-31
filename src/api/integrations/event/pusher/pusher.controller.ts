@@ -4,7 +4,8 @@ import { WAMonitoringService } from '@api/services/monitor.service';
 import { wa } from '@api/types/wa.types';
 import { configService, Log, Pusher as ConfigPusher } from '@config/env.config';
 import { Logger } from '@config/logger.config';
-import Pusher from 'pusher';
+import { optionalModules } from '@utils/optionalModules';
+import type Pusher from 'pusher';
 
 import { EmitData, EventController, EventControllerInterface } from '../event.controller';
 export class PusherController extends EventController implements EventControllerInterface {
@@ -23,7 +24,7 @@ export class PusherController extends EventController implements EventController
     if (this.pusherConfig.GLOBAL?.ENABLED) {
       const { APP_ID, KEY, SECRET, CLUSTER, USE_TLS } = this.pusherConfig.GLOBAL;
       if (APP_ID && KEY && SECRET && CLUSTER) {
-        this.globalPusherClient = new Pusher({
+        this.globalPusherClient = new (optionalModules.pusher())({
           appId: APP_ID,
           key: KEY,
           secret: SECRET,
@@ -51,7 +52,7 @@ export class PusherController extends EventController implements EventController
         instance.Pusher.secret &&
         instance.Pusher.cluster
       ) {
-        this.pusherClients[instance.name] = new Pusher({
+        this.pusherClients[instance.name] = new (optionalModules.pusher())({
           appId: instance.Pusher.appId,
           key: instance.Pusher.key,
           secret: instance.Pusher.secret,
@@ -95,8 +96,8 @@ export class PusherController extends EventController implements EventController
         useTLS: data.pusher.useTLS,
       },
     });
-    if (instance.enabled && instance.appId && instance.key && instance.secret && instance.cluster) {
-      this.pusherClients[instanceName] = new Pusher({
+    if (this.status && instance.enabled && instance.appId && instance.key && instance.secret && instance.cluster) {
+      this.pusherClients[instanceName] = new (optionalModules.pusher())({
         appId: instance.appId,
         key: instance.key,
         secret: instance.secret,

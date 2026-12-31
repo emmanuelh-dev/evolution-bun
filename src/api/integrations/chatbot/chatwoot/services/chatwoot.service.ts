@@ -9,7 +9,7 @@ import { WAMonitoringService } from '@api/services/monitor.service';
 import { Events } from '@api/types/wa.types';
 import { Chatwoot, ConfigService, Database, HttpServer } from '@config/env.config';
 import { Logger } from '@config/logger.config';
-import ChatwootClient, {
+import type {
   ChatwootAPIConfig,
   contact,
   contact_inboxes,
@@ -18,16 +18,14 @@ import ChatwootClient, {
   generic_id,
   inbox,
 } from '@figuro/chatwoot-sdk';
-import { request as chatwootRequest } from '@figuro/chatwoot-sdk/dist/core/request';
 import { Chatwoot as ChatwootModel, Contact as ContactModel, Message as MessageModel } from '@prisma/client';
 import i18next from '@utils/i18n';
+import { optionalModules } from '@utils/optionalModules';
 import { sendTelemetry } from '@utils/sendTelemetry';
 import axios from 'axios';
 import { WAMessageContent, WAMessageKey } from 'baileys';
 import dayjs from 'dayjs';
 import FormData from 'form-data';
-import { Jimp, JimpMime } from 'jimp';
-import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import Long from 'long';
 import mimeTypes from 'mime-types';
 import path from 'path';
@@ -56,7 +54,9 @@ export class ChatwootService {
     private readonly cache: CacheService,
   ) {}
 
-  private pgClient = postgresClient.getChatwootConnection();
+  private get pgClient() {
+    return postgresClient.getChatwootConnection();
+  }
 
   private async getProvider(instance: InstanceDto): Promise<ChatwootModel | null> {
     const cacheKey = `${instance.instanceName}:getProvider`;
@@ -88,7 +88,7 @@ export class ChatwootService {
 
     this.provider = provider;
 
-    const client = new ChatwootClient({
+    const client = new (optionalModules.chatwootSdk().default)({
       config: this.getClientCwConfig(),
     });
 
@@ -499,7 +499,7 @@ export class ChatwootService {
         q: query,
       });
     } else {
-      contact = await chatwootRequest(this.getClientCwConfig(), {
+      contact = await optionalModules.chatwootRequest().request(this.getClientCwConfig(), {
         method: 'POST',
         url: `/api/v1/accounts/${this.provider.accountId}/contacts/filter`,
         body: {
@@ -522,7 +522,7 @@ export class ChatwootService {
 
   private async mergeContacts(baseId: number, mergeId: number) {
     try {
-      const contact = await chatwootRequest(this.getClientCwConfig(), {
+      const contact = await optionalModules.chatwootRequest().request(this.getClientCwConfig(), {
         method: 'POST',
         url: `/api/v1/accounts/${this.provider.accountId}/actions/contact_merge`,
         body: {
@@ -540,7 +540,7 @@ export class ChatwootService {
 
   private async mergeBrazilianContacts(contacts: any[]) {
     try {
-      const contact = await chatwootRequest(this.getClientCwConfig(), {
+      const contact = await optionalModules.chatwootRequest().request(this.getClientCwConfig(), {
         method: 'POST',
         url: `/api/v1/accounts/${this.provider.accountId}/actions/contact_merge`,
         body: {
@@ -2090,7 +2090,10 @@ export class ChatwootService {
               body.key.addressingMode === 'lid' && !body.key.fromMe && body.key.participantAlt
                 ? body.key.participantAlt.split('@')[0].split(':')[0]
                 : body.key.participant.split('@')[0].split(':')[0];
-            const formattedPhoneNumber = parsePhoneNumberFromString(`+${rawPhoneNumber}`).formatInternational();
+            const formattedPhoneNumber = optionalModules
+              .phoneNumber()
+              .parsePhoneNumberFromString(`+${rawPhoneNumber}`)
+              .formatInternational();
 
             let content: string;
 
@@ -2226,6 +2229,7 @@ export class ChatwootService {
           const nameFile = `${random}.${mimeTypes.extension(mimeType)}`;
           const fileData = Buffer.from(imgBuffer.data, 'binary');
 
+          const { Jimp, JimpMime } = optionalModules.jimp();
           const img = await Jimp.read(fileData);
           await img.cover({
             w: 320,
@@ -2272,7 +2276,10 @@ export class ChatwootService {
             body.key.addressingMode === 'lid' && !body.key.fromMe && body.key.participantAlt
               ? body.key.participantAlt.split('@')[0].split(':')[0]
               : body.key.participant.split('@')[0].split(':')[0];
-          const formattedPhoneNumber = parsePhoneNumberFromString(`+${rawPhoneNumber}`).formatInternational();
+          const formattedPhoneNumber = optionalModules
+            .phoneNumber()
+            .parsePhoneNumberFromString(`+${rawPhoneNumber}`)
+            .formatInternational();
 
           let content: string;
 
@@ -2435,7 +2442,7 @@ export class ChatwootService {
             const url =
               `/public/api/v1/inboxes/${inbox.inbox_identifier}/contacts/${sourceId}` +
               `/conversations/${conversationId}/update_last_seen`;
-            await chatwootRequest(this.getClientCwConfig(), {
+            await optionalModules.chatwootRequest().request(this.getClientCwConfig(), {
               method: 'POST',
               url: url,
             });

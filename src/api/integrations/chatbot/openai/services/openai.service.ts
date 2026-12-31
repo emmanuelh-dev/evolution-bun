@@ -3,12 +3,13 @@ import { WAMonitoringService } from '@api/services/monitor.service';
 import { Integration } from '@api/types/wa.types';
 import { ConfigService, Language, Openai as OpenaiConfig } from '@config/env.config';
 import { IntegrationSession, OpenaiBot, OpenaiSetting } from '@prisma/client';
+import { optionalModules } from '@utils/optionalModules';
 import { sendTelemetry } from '@utils/sendTelemetry';
 import axios from 'axios';
 import { downloadMediaMessage } from 'baileys';
 import { isURL } from 'class-validator';
 import FormData from 'form-data';
-import OpenAI from 'openai';
+import type OpenAI from 'openai';
 import P from 'pino';
 
 import { BaseChatbotService } from '../../base-chatbot.service';
@@ -35,7 +36,7 @@ export class OpenaiService extends BaseChatbotService<OpenaiBot, OpenaiSetting> 
    * Initialize the OpenAI client with the provided API key
    */
   protected initClient(apiKey: string) {
-    this.client = new OpenAI({ apiKey });
+    this.client = new (optionalModules.openai().default)({ apiKey });
     return this.client;
   }
 
