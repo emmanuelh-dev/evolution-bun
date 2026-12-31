@@ -44,6 +44,22 @@ De los 94 MB, unos 25 son datos propios del programa. El resto es código leído
 
 El arranque y la recuperación sí mejoran. En lo demás las diferencias son pequeñas y varían entre corridas: no alcanzan para decir que uno sea más rápido.
 
+## Conexión con WhatsApp
+
+| Medida | Antes | Ahora | Ahora, compilada |
+|---|---|---|---|
+| 30 instancias empiezan a conectar | 1.1 s | 0.9 s | **0.27 s** |
+| Descargas de la versión de WhatsApp Web | 30 | 1 | **1** |
+| Mensajes recibidos tras reconectar | retenidos 20 s | sin espera | **sin espera** |
+| WhatsApp Web no responde al arrancar | sin límite de tiempo | 5 s máximo | **5 s máximo** |
+| Reintentos por instancia sin red | 11 por segundo | 1 cada 5 s | **1 cada 5 s** |
+
+«Antes» es esta misma versión con carga bajo demanda, sin compilar.
+
+- **Conexión en paralelo:** las instancias ya arrancaban a la vez, pero cada una descargaba por su cuenta la versión de WhatsApp Web. Ahora comparten una sola descarga, que se pide mientras se conecta la base de datos.
+- **Los 20 segundos:** en cada reconexión, Baileys esperaba un historial que WhatsApp solo envía la primera vez. Las cuentas que ya se sincronizaron una vez ya no esperan.
+- **Reintentos:** el primero es inmediato. Los siguientes esperan 0.5, 1, 2 y después 5 segundos, hasta que vuelve la conexión.
+
 ## Cómo se midió
 
 - **Fecha:** 31 de diciembre de 2026.
@@ -51,6 +67,7 @@ El arranque y la recuperación sí mejoran. En lo demás las diferencias son peq
 - **Carga:** 4,000 peticiones, 20 a la vez, a `/instance/fetchInstances` y `/instance/connectionState`.
 - **Repeticiones:** 3 por caso, una a la vez y alternando el orden. Las tablas muestran la mediana. La carga bajo demanda y la versión compilada se midieron el mismo día en otras tandas, cada una con una corrida de control de la versión anterior (203 y 147 MB en reposo). La recuperación con carga bajo demanda sale de esa única corrida de control.
 - **Recuperación:** tiempo para volver a responder después de matar el proceso, con reinicio inmediato. No incluye la reconexión con WhatsApp.
+- **Conexión con WhatsApp:** un servidor de WhatsApp simulado en el mismo equipo anotó cuándo intentó conectar cada instancia. Tardaba 80 ms en entregar la versión, más o menos lo mismo que el real. «Empiezan a conectar» es la última de las 30 instancias, mediana de 3 corridas. Las demás filas salen de una corrida por caso. Los reintentos se midieron en la versión compilada.
 - **RAM:** memoria residente del proceso (`VmRSS`; el pico es `VmHWM`). No incluye PostgreSQL.
 
 ## Lo que falta medir

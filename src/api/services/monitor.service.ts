@@ -293,6 +293,9 @@ export class WAMonitoringService {
       ownerJid: instanceData.ownerJid,
     });
 
+    // Available in the API right away, without waiting for WhatsApp
+    this.waInstances[instanceData.instanceName] = instance;
+
     if (instanceData.connectionStatus === 'open' || instanceData.connectionStatus === 'connecting') {
       this.logger.info(
         `Auto-connecting instance "${instanceData.instanceName}" (status: ${instanceData.connectionStatus})`,
@@ -303,8 +306,6 @@ export class WAMonitoringService {
         `Skipping auto-connect for instance "${instanceData.instanceName}" (status: ${instanceData.connectionStatus || 'close'})`,
       );
     }
-
-    this.waInstances[instanceData.instanceName] = instance;
   }
 
   private async loadInstancesFromRedis() {

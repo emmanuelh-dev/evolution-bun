@@ -18,6 +18,7 @@ import {
 import { onUnexpectedError } from '@config/error.config';
 import { Logger } from '@config/logger.config';
 import { ROOT_DIR } from '@config/path.config';
+import { fetchLatestWaWebVersion } from '@utils/fetchLatestWaWebVersion';
 import { optionalModules } from '@utils/optionalModules';
 import { ServerUP } from '@utils/server-up';
 import axios from 'axios';
@@ -33,6 +34,9 @@ async function initWA() {
 async function bootstrap() {
   const logger = new Logger('SERVER');
   const app = express();
+
+  // Ask for it now, while the database connects: instances need it to open their connection
+  fetchLatestWaWebVersion();
 
   let providerFiles: ProviderFiles = null;
   if (configService.get<ProviderSession>('PROVIDER').ENABLED) {

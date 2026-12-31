@@ -6,28 +6,23 @@ Esta variante de **Evolution API 2.3.7** corre con Bun y funciona sin registrar 
 
 ## Rendimiento
 
-Con el mismo código de Evolution API 2.3.7 y las integraciones activadas, la versión compilada con Bun atendió **2.9 veces más peticiones por segundo** que Node.js 22 y usó **51 % menos RAM en reposo**.
+Compilada a código de máquina, usa 64 % menos RAM en reposo que la versión oficial con Node. Sin compilar, usa 44 % menos. La velocidad de respuesta es prácticamente la misma.
 
-| Prueba de la API | Node.js 22 | Bun 1.5.0 | Bun 1.5.0 compilado |
-|---|---:|---:|---:|
-| Arranque hasta la primera respuesta HTTP | 700 ms | 486 ms | **66 ms** |
-| Peticiones por segundo | 2,860 | 7,109 | **8,349** |
-| Latencia mediana | 7.2 ms | 2.8 ms | **2.4 ms** |
-| Latencia del percentil 99 | 14 ms | 7.8 ms | **5 ms** |
-| RAM del proceso en reposo | 193 MiB | 127 MiB | **95 MiB** |
-| Pico de RAM del proceso | 202 MiB | 203 MiB | **124 MiB** |
+| | Oficial | Con Bun | Compilada |
+|---|---|---|---|
+| RAM en reposo | 260 MB | 146 MB | **94 MB** |
+| RAM pico con carga | 289 MB | 188 MB | **113 MB** |
+| RAM 3 s después | 289 MB | 175 MB | **111 MB** |
+| Arranque | 1.7 s | 0.7 s | **0.2 s** |
 
-Cada cifra es la mediana de tres corridas de 4,000 peticiones con 20 clientes simultáneos. Las 36,000 peticiones a `/instance/fetchInstances` y `/instance/connectionState/{instance}` terminaron sin errores. La prueba aislada usó PostgreSQL 16, Redis, WebSocket, Chatwoot, OpenAI, Typebot, Dify, Flowise, EvoAI, n8n y un servicio S3 simulado en local. Se hizo sin teléfonos conectados. [Prueba anterior con las integraciones opcionales apagadas](RENDIMIENTO.md)
-
-### Entrega de mensajes en ráfagas
-
-En otra prueba, la versión compilada procesó 30 mensajes de texto sintéticos del mismo contacto. Cada consulta simulada de la foto de perfil tardó 40 ms. Al consultar la foto por cada mensaje, el 95 % de los webhooks llegó en **1.26 segundos** desde el inicio del lote. Al reutilizar la primera consulta durante el lote, ese tiempo bajó a **165 ms**. En ambos casos llegaron los 30 mensajes una sola vez.
-
-La caché de fotos se usó solo en la prueba. La medición cubre la entrega a un webhook local desde que Evolution recibe el lote.
+Oficial: Evolution API 2.3.7 con Node.js 26. Las otras dos: esta versión con Bun 1.5.0 y lo opcional apagado. Mediana de 3 corridas de 4,000 peticiones a la API, sin un teléfono conectado. La velocidad y cómo se midió están en [RENDIMIENTO.md](RENDIMIENTO.md).
 
 ## Cambios de esta versión
 
 - Carga solo lo que activas en el `.env`. Lo opcional (Chatwoot, OpenAI, Kafka, RabbitMQ, NATS, SQS, Pusher, WebSocket, Redis, S3 y Sentry) viene apagado y no ocupa memoria hasta que lo enciendes.
+- Conecta todas las instancias en paralelo en cuanto arranca. Comparten una sola descarga de la versión de WhatsApp Web, con un límite de 5 segundos.
+- Entrega los mensajes recibidos en cuanto se reconecta. Antes los retenía 20 segundos en cada reconexión. Aplica a las cuentas que ya se sincronizaron una vez.
+- Reintenta de inmediato cuando se cae la conexión y después hace pausas de hasta 5 segundos, para que una falla de red no sature el servidor.
 - Solicita el historial de un chat individual con `POST /chat/fetchHistory/{instance}` y el campo `jid` en el cuerpo JSON.
 - Omite las fotos al listar grupos con `getPictures=false`.
 - Entrega imágenes al webhook incluso cuando el almacenamiento S3 no devuelve una URL y procesa ediciones de mensajes.

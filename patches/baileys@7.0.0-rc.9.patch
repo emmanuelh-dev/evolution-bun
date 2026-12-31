@@ -1,3 +1,21 @@
+diff --git a/lib/Socket/chats.js b/lib/Socket/chats.js
+index 8202174..a32a514 100644
+--- a/lib/Socket/chats.js
++++ b/lib/Socket/chats.js
+@@ -891,6 +891,13 @@ export const makeChatsSocket = (config) => {
+         if (!receivedPendingNotifications || syncState !== SyncState.Connecting) {
+             return;
+         }
++        // On reconnection, WhatsApp does not push the history again: the device already has it.
++        // Go online right away instead of holding incoming messages for 20 seconds.
++        if ((authState.creds.accountSyncCounter || 0) > 0) {
++            logger.info('Reconnection with existing sync data, skipping history sync wait. Transitioning to Online.');
++            syncState = SyncState.Online;
++            return;
++        }
+         syncState = SyncState.AwaitingInitialSync;
+         logger.info('Connection is now AwaitingInitialSync, buffering events');
+         ev.buffer();
 diff --git a/lib/Socket/messages-recv.js b/lib/Socket/messages-recv.js
 index f2e2e10284db35d6673995be1eeb10647d68448f..91ffdf6ef5ae4211981db2a73fde625a31b7a09e 100644
 --- a/lib/Socket/messages-recv.js

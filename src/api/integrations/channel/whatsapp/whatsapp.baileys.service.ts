@@ -222,6 +222,9 @@ async function getVideoDuration(input: Buffer | string | Readable): Promise<numb
   return Math.round(parseFloat(duration));
 }
 
+// The first retry is immediate; the next ones wait, so an outage does not become a tight loop
+const RECONNECT_DELAYS_MS = [0, 500, 1_000, 2_000, 5_000];
+
 export class BaileysStartupService extends ChannelStartupService {
   private readonly onDemandHistory = new OnDemandHistory();
   private messageProcessor = new BaileysMessageProcessor();
@@ -248,6 +251,7 @@ export class BaileysStartupService extends ChannelStartupService {
   private readonly msgRetryCounterCache: CacheStore = new NodeCache();
   private readonly userDevicesCache: CacheStore = new NodeCache({ stdTTL: 300000, useClones: false });
   private endSession = false;
+  private reconnectAttempts = 0;
   private logBaileys = this.configService.get<Log>('LOG').BAILEYS;
   private eventProcessingQueue: Promise<void> = Promise.resolve();
 
@@ -360,6 +364,7 @@ export class BaileysStartupService extends ChannelStartupService {
         return this.eventEmitter.emit('no.connection', this.instance.name);
       }
 
+      this.reconnectAttempts = 0;
       this.instance.qrcode.count++;
 
       const color = this.configService.get<QrCode>('QRCODE').COLOR;
@@ -427,7 +432,7 @@ export class BaileysStartupService extends ChannelStartupService {
       const codesToNotReconnect = [DisconnectReason.loggedOut, DisconnectReason.forbidden, 402, 406];
       const shouldReconnect = !codesToNotReconnect.includes(statusCode);
       if (shouldReconnect) {
-        await this.connectToWhatsapp(this.phoneNumber);
+        this.scheduleReconnect();
       } else {
         this.sendDataWebhook(Events.STATUS_INSTANCE, {
           instance: this.instance.name,
@@ -464,6 +469,7 @@ export class BaileysStartupService extends ChannelStartupService {
     }
 
     if (connection === 'open') {
+      this.reconnectAttempts = 0;
       this.instance.wuid = this.client.user.id.replace(/:\d+/, '');
       try {
         const profilePic = await this.profilePicture(this.instance.wuid);
@@ -573,7 +579,8 @@ export class BaileysStartupService extends ChannelStartupService {
   }
 
   private async createClient(number?: string): Promise<WASocket> {
-    this.instance.authState = await this.defineAuthState();
+    const [authState, { version }] = await Promise.all([this.defineAuthState(), fetchLatestWaWebVersion()]);
+    this.instance.authState = authState;
 
     const session = this.configService.get<ConfigSessionPhone>('CONFIG_SESSION_PHONE');
 
@@ -590,8 +597,6 @@ export class BaileysStartupService extends ChannelStartupService {
       this.logger.info(`Browser: ${browser}`);
     }
 
-    const baileysVersion = await fetchLatestWaWebVersion({});
-    const version = baileysVersion.version;
     const log = `Baileys version: ${version.join('.')}`;
 
     this.logger.info(log);
@@ -720,11 +725,12 @@ export class BaileysStartupService extends ChannelStartupService {
   }
 
   public async connectToWhatsapp(number?: string): Promise<WASocket> {
+    // Marks the attempt from the start, so a second call does not open another socket
+    this.stateConnection = { state: 'connecting' };
+
     try {
-      this.loadChatwoot();
-      this.loadSettings();
-      this.loadWebhook();
-      this.loadProxy();
+      // The socket is configured with these values: wait for all of them, loading them in parallel
+      await Promise.all([this.loadChatwoot(), this.loadSettings(), this.loadWebhook(), this.loadProxy()]);
 
       // Remontar o messageProcessor para garantir que está funcionando após reconexão
       this.messageProcessor.mount({
@@ -733,9 +739,23 @@ export class BaileysStartupService extends ChannelStartupService {
 
       return await this.createClient(number);
     } catch (error) {
+      this.stateConnection = { state: 'close' };
       this.logger.error(error);
       throw new InternalServerErrorException(error?.toString());
     }
+  }
+
+  private scheduleReconnect() {
+    const delayMs = RECONNECT_DELAYS_MS[Math.min(this.reconnectAttempts++, RECONNECT_DELAYS_MS.length - 1)];
+    const closedClient = this.client;
+
+    setTimeout(() => {
+      // During the wait the instance may have been deleted or connected by someone else
+      const isStillClosed = this.client === closedClient && this.stateConnection.state === 'close';
+      if (!isStillClosed || waMonitor.waInstances[this.instance.name] !== this) return;
+
+      this.connectToWhatsapp(this.phoneNumber).catch(() => this.scheduleReconnect());
+    }, delayMs);
   }
 
   public async reloadConnection(): Promise<WASocket> {
