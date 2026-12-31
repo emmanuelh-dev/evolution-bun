@@ -1,6 +1,6 @@
-# Evolution API sin activación externa
+# Evolution Bun
 
-Esta variante de **Evolution API 2.3.7** funciona sin registrar el servidor ni activar una licencia en un servicio externo. La elegí para conservar el flujo de instalación de esta versión y corregir problemas concretos de recepción de WhatsApp. La API sigue protegida por la clave local `AUTHENTICATION_API_KEY`. Se aplican las condiciones de la [licencia de Evolution API](LICENSE).
+Esta variante de **Evolution API 2.3.7** corre con Bun y funciona sin registrar el servidor ni activar una licencia en un servicio externo. La elegí para conservar el flujo de instalación de esta versión y corregir problemas concretos de recepción de WhatsApp. La API sigue protegida por la clave local `AUTHENTICATION_API_KEY`. Se aplican las condiciones de la [licencia de Evolution API](LICENSE).
 
 ## Rendimiento
 
