@@ -1,5 +1,7 @@
 # Evolution Bun: referencia de rendimiento
 
+[English](PERFORMANCE.md) | **Español**
+
 Evolution Bun usa **44 % menos RAM en reposo** que la versión oficial con Node. Responde a una velocidad prácticamente igual y arranca más rápido.
 
 ## Memoria RAM

@@ -1,30 +1,32 @@
 # Evolution Bun
 
-Esta variante de **Evolution API 2.3.7** corre con Bun y funciona sin registrar el servidor ni activar una licencia en un servicio externo. La elegí para conservar el flujo de instalación de esta versión y corregir problemas concretos de recepción de WhatsApp. La API sigue protegida por la clave local `AUTHENTICATION_API_KEY`. Se aplican las condiciones de la [licencia de Evolution API](LICENSE).
+**English** | [Español](README.es.md)
 
-## Rendimiento
+This variant of **Evolution API 2.3.7** runs on Bun and works without registering the server or activating a license with an external service. I chose it to keep this version's installation flow and to fix specific problems when receiving WhatsApp messages. The API is still protected by the local `AUTHENTICATION_API_KEY` key. The terms of the [Evolution API license](LICENSE) apply.
 
-Usa 44 % menos RAM en reposo que la versión oficial con Node, a una velocidad prácticamente igual.
+## Performance
 
-| RAM | Oficial | Esta versión | Ahorro |
+It uses 44% less RAM at idle than the official version on Node, at practically the same speed.
+
+| RAM | Official | This version | Savings |
 |---|---|---|---|
-| En reposo | 260 MB | **146 MB** | 44 % |
-| Pico con carga | 289 MB | **188 MB** | 35 % |
-| 3 s después | 289 MB | **175 MB** | 40 % |
+| Idle | 260 MB | **146 MB** | 44% |
+| Peak under load | 289 MB | **188 MB** | 35% |
+| 3 s after the load | 289 MB | **175 MB** | 40% |
 
-Oficial: Evolution API 2.3.7 con Node.js 26. Esta versión: con Bun 1.5.0 y lo opcional apagado. Mediana de 3 corridas de 4,000 peticiones a la API, sin un teléfono conectado. La velocidad y cómo se midió están en [RENDIMIENTO.md](RENDIMIENTO.md).
+Official: Evolution API 2.3.7 on Node.js 26. This version: on Bun 1.5.0 with every optional feature off. Median of 3 runs of 4,000 API requests, with no phone connected. See [PERFORMANCE.md](PERFORMANCE.md) for speed and how it was measured.
 
-## Cambios de esta versión
+## What this version changes
 
-- Carga solo lo que activas en el `.env`. Lo opcional (Chatwoot, OpenAI, Kafka, RabbitMQ, NATS, SQS, Pusher, WebSocket, Redis, S3 y Sentry) viene apagado y no ocupa memoria hasta que lo enciendes.
-- Solicita el historial de un chat individual con `POST /chat/fetchHistory/{instance}` y el campo `jid` en el cuerpo JSON.
-- Omite las fotos al listar grupos con `getPictures=false`.
-- Entrega imágenes al webhook incluso cuando el almacenamiento S3 no devuelve una URL y procesa ediciones de mensajes.
-- Incluye los cambios de [Baileys 7.0.0-rc.9](https://github.com/emmanuelh-dev/Baileys) para confirmar estados, separar los lotes de historial y conservar las ediciones entre dispositivos.
+- Loads only what you turn on in `.env`. Everything optional (Chatwoot, OpenAI, Kafka, RabbitMQ, NATS, SQS, Pusher, WebSocket, Redis, S3 and Sentry) is off by default and takes no memory until you enable it.
+- Requests the history of a single chat with `POST /chat/fetchHistory/{instance}` and the `jid` field in the JSON body.
+- Skips pictures when listing groups with `getPictures=false`.
+- Delivers images to the webhook even when S3 storage does not return a URL, and processes message edits.
+- Includes the [Baileys 7.0.0-rc.9](https://github.com/emmanuelh-dev/Baileys) changes that confirm statuses, split history batches and keep edits across devices.
 
-## Instalación con Bun
+## Installation with Bun
 
-Usa Bun 1.3.11, Node.js 22 para las herramientas de compilación y una base PostgreSQL 16 vacía. Copia `.env.example` a `.env` y configura `DATABASE_PROVIDER=postgresql`, `DATABASE_CONNECTION_URI`, `SERVER_URL` y una clave propia en `AUTHENTICATION_API_KEY`. Todo lo opcional viene apagado: pon en `true` solo lo que uses. La caché se guarda en memoria; para usar Redis, pon `CACHE_REDIS_ENABLED=true`.
+Use Bun 1.3.11, Node.js 22 for the build tools, and an empty PostgreSQL 16 database. Copy `.env.example` to `.env` and set `DATABASE_PROVIDER=postgresql`, `DATABASE_CONNECTION_URI`, `SERVER_URL` and your own key in `AUTHENTICATION_API_KEY`. Everything optional is off: set to `true` only what you use. The cache is kept in memory; to use Redis, set `CACHE_REDIS_ENABLED=true`.
 
 ```sh
 bun install --frozen-lockfile
@@ -34,9 +36,9 @@ bun run build
 bun run start:bun
 ```
 
-Bun aplica el [parche de Baileys](patches/baileys@7.0.0-rc.9.patch) durante la instalación. Comprueba el servidor en la raíz de `SERVER_URL` y envía la clave en el encabezado `apikey` al consultar `/instance/fetchInstances`.
+Bun applies the [Baileys patch](patches/baileys@7.0.0-rc.9.patch) during installation. Check the server at the root of `SERVER_URL`, and send the key in the `apikey` header when you request `/instance/fetchInstances`.
 
-## Documentación original
+## Original documentation
 
 <div align="center">
 
@@ -131,7 +133,7 @@ We value community input and feedback to continuously improve Evolution API:
 
 ## Telemetry Notice
 
-> En esta versión la telemetría viene apagada. Se activa con `TELEMETRY_ENABLED=true`.
+> In this version, telemetry is off by default. Set `TELEMETRY_ENABLED=true` to turn it on.
 
 To continuously improve our services, we have implemented telemetry that collects data on the routes used, the most accessed routes, and the version of the API in use. We would like to assure you that no sensitive or personal data is collected during this process. The telemetry helps us identify improvements and provide a better experience for users.
 
@@ -160,8 +162,8 @@ We are proud to collaborate with the following content creators who have contrib
 - [Costar Wagner Dev](https://www.youtube.com/@costarwagnerdev)
 - [Dante Testa](https://youtube.com/@dantetesta_)
 - [Rubén Salazar](https://youtube.com/channel/UCnYGZIE2riiLqaN9sI6riig)
-- [OrionDesign](youtube.com/OrionDesign_Oficial)
-- [IMPA 365](youtube.com/@impa365_ofc)
+- [OrionDesign](https://youtube.com/OrionDesign_Oficial)
+- [IMPA 365](https://youtube.com/@impa365_ofc)
 - [Comunidade Hub Connect](https://youtube.com/@comunidadehubconnect)
 - [dSantana Automações](https://www.youtube.com/channel/UCG7DjUmAxtYyURlOGAIryNQ?view_as=subscriber)
 - [Edison Martins](https://www.youtube.com/@edisonmartinsmkt)
