@@ -1120,7 +1120,7 @@ export class BaileysStartupService extends ChannelStartupService {
 
               console.log('requested placeholder resync, id=', messageId);
             } else if (requestId) {
-              console.log('Message received from phone, id=', requestId, received);
+              this.logger.verbose(['Message received from phone, id=', requestId, received]);
             }
           }
 
@@ -1357,7 +1357,8 @@ export class BaileysStartupService extends ChannelStartupService {
             }
           }
 
-          if (this.configService.get<Database>('DATABASE').SAVE_DATA.NEW_MESSAGE) {
+          const saveData = this.configService.get<Database>('DATABASE').SAVE_DATA;
+          if (saveData.NEW_MESSAGE && saveData.RECEIVED_MESSAGE) {
             // eslint-disable-next-line @typescript-eslint/no-unused-vars
             const { pollUpdates, ...messageData } = messageRaw;
             const msg = await this.prismaRepository.message.create({ data: messageData });
@@ -1485,7 +1486,7 @@ export class BaileysStartupService extends ChannelStartupService {
             messageRaw.key.senderLid = messageRaw.key.fromMe ? this.client.user?.lid : messageRaw.key.remoteJid;
             messageRaw.key.remoteJid = messageRaw.key.remoteJidAlt;
           }
-          console.log(messageRaw);
+          this.logger.verbose(messageRaw);
 
           this.sendDataWebhook(Events.MESSAGES_UPSERT, messageRaw);
 
