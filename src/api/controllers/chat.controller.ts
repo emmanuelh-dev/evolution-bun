@@ -58,6 +58,14 @@ export class ChatController {
     return await this.waMonitor.waInstances[instanceName].getBase64FromMediaMessage(data);
   }
 
+  public async fetchHistory(instanceName: string, jid: string) {
+    const channel = this.waMonitor.waInstances[instanceName];
+    if (!channel || channel.connectionStatus?.state !== 'open' || typeof channel.fetchHistory !== 'function') {
+      return { status: 'unavailable' };
+    }
+    return channel.fetchHistory(jid);
+  }
+
   public async fetchMessages({ instanceName }: InstanceDto, query: Query<Message>) {
     return await this.waMonitor.waInstances[instanceName].fetchMessages(query);
   }

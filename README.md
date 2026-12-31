@@ -1,4 +1,29 @@
-<h1 align="center">Evolution Api</h1>
+# Evolution API sin activación externa
+
+Esta variante de **Evolution API 2.3.7** funciona sin registrar el servidor ni activar una licencia en un servicio externo. La elegí para conservar el flujo de instalación de esta versión y corregir problemas concretos de recepción de WhatsApp. La API sigue protegida por la clave local `AUTHENTICATION_API_KEY`. Se aplican las condiciones de la [licencia de Evolution API](LICENSE).
+
+## Cambios de esta versión
+
+- Solicita el historial de un chat individual con `POST /chat/fetchHistory/{instance}` y el campo `jid` en el cuerpo JSON.
+- Omite las fotos al listar grupos con `getPictures=false`.
+- Entrega imágenes al webhook incluso cuando el almacenamiento S3 no devuelve una URL y procesa ediciones de mensajes.
+- Incluye los cambios de [Baileys 7.0.0-rc.9](https://github.com/emmanuelh-dev/Baileys) para confirmar estados, separar los lotes de historial y conservar las ediciones entre dispositivos.
+
+## Instalación con Bun
+
+Usa Bun 1.3.11, Node.js 22 para las herramientas de compilación y una base PostgreSQL 16 vacía. Copia `.env.example` a `.env` y configura `DATABASE_PROVIDER=postgresql`, `DATABASE_CONNECTION_URI`, `SERVER_URL` y una clave propia en `AUTHENTICATION_API_KEY`. Para una instalación local sin Redis, usa `CACHE_REDIS_ENABLED=false` y `CACHE_LOCAL_ENABLED=true`.
+
+```sh
+bun install --frozen-lockfile
+bun run db:generate
+bun run db:deploy
+bun run build
+bun run start:bun
+```
+
+Bun aplica el [parche de Baileys](patches/baileys@7.0.0-rc.9.patch) durante la instalación. Comprueba el servidor en la raíz de `SERVER_URL` y envía la clave en el encabezado `apikey` al consultar `/instance/fetchInstances`.
+
+## Documentación original
 
 <div align="center">
 

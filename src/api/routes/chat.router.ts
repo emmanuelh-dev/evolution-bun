@@ -161,6 +161,13 @@ export class ChatRouter extends RouterBroker {
 
         return res.status(HttpStatus.OK).json(response);
       })
+      .post(this.routerPath('fetchHistory'), ...guards, async (req, res) => {
+        // No usar parámetros de query para sobrescribir la instancia autenticada.
+        if (typeof req.body?.jid !== 'string' || !/^\d{1,40}@(s\.whatsapp\.net|lid)$/.test(req.body.jid)) {
+          return res.status(HttpStatus.BAD_REQUEST).json({ status: 'unavailable' });
+        }
+        return res.status(HttpStatus.OK).json(await chatController.fetchHistory(req.params.instanceName, req.body.jid));
+      })
       .post(this.routerPath('findMessages'), ...guards, async (req, res) => {
         const response = await this.dataValidate<Query<Message>>({
           request: req,

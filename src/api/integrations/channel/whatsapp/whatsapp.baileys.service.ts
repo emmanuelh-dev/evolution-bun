@@ -153,6 +153,7 @@ import { PassThrough, Readable } from 'stream';
 import { v4 } from 'uuid';
 
 import { BaileysMessageProcessor } from './baileysMessage.processor';
+import { OnDemandHistory, resolveHistoryJIDs, validHistoryKey } from './on-demand-history';
 import { useVoiceCallsBaileys } from './voiceCalls/useVoiceCallsBaileys';
 
 export interface ExtendedIMessageKey extends proto.IMessageKey {
@@ -225,6 +226,7 @@ async function getVideoDuration(input: Buffer | string | Readable): Promise<numb
 }
 
 export class BaileysStartupService extends ChannelStartupService {
+  private readonly onDemandHistory = new OnDemandHistory();
   private messageProcessor = new BaileysMessageProcessor();
 
   constructor(
@@ -924,24 +926,32 @@ export class BaileysStartupService extends ChannelStartupService {
   };
 
   private readonly messageHandle = {
-    'messaging-history.set': async ({
-      messages,
-      chats,
-      contacts,
-      isLatest,
-      progress,
-      syncType,
-    }: {
-      chats: Chat[];
-      contacts: Contact[];
-      messages: WAMessage[];
-      isLatest?: boolean;
-      progress?: number;
-      syncType?: proto.HistorySync.HistorySyncType;
-    }) => {
+    'messaging-history.set': async (
+      {
+        messages,
+        chats,
+        contacts,
+        isLatest,
+        progress,
+        syncType,
+      }: {
+        chats: Chat[];
+        contacts: Contact[];
+        messages: WAMessage[];
+        isLatest?: boolean;
+        progress?: number;
+        syncType?: proto.HistorySync.HistorySyncType;
+      },
+      eventSocket: WASocket,
+    ) => {
       try {
         if (syncType === proto.HistorySync.HistorySyncType.ON_DEMAND) {
-          console.log('received on-demand history sync, messages=', messages);
+          if (eventSocket === this.client && this.connectionStatus.state === 'open') {
+            await this.onDemandHistory.receive(messages, eventSocket, (records) =>
+              this.persistOnDemandHistory(records),
+            );
+          }
+          return;
         }
         console.log(
           `recv ${chats.length} chats, ${contacts.length} contacts, ${messages.length} msgs (is latest: ${isLatest}, progress: ${progress}%), type: ${syncType}`,
@@ -1111,11 +1121,6 @@ export class BaileysStartupService extends ChannelStartupService {
               console.log('requested placeholder resync, id=', messageId);
             } else if (requestId) {
               console.log('Message received from phone, id=', requestId, received);
-            }
-
-            if (text == 'onDemandHistSync') {
-              const messageId = await this.client.fetchMessageHistory(50, received.key, received.messageTimestamp!);
-              console.log('requested on-demand sync, id=', messageId);
             }
           }
 
@@ -1405,7 +1410,7 @@ export class BaileysStartupService extends ChannelStartupService {
 
                     if (!media) {
                       this.logger.verbose('No valid media to upload (messageContextInfo only), skipping MinIO');
-                      return;
+                      throw new Error('Media upload unavailable; preserve message delivery');
                     }
 
                     const { buffer, mediaType, fileName, size } = media;
@@ -1476,6 +1481,8 @@ export class BaileysStartupService extends ChannelStartupService {
 
           sendTelemetry(`received.message.${messageRaw.messageType ?? 'unknown'}`);
           if (messageRaw.key.remoteJid?.includes('@lid') && messageRaw.key.remoteJidAlt) {
+            // Las ediciones se cifran con el LID del autor: conservarlo antes de usar el teléfono.
+            messageRaw.key.senderLid = messageRaw.key.fromMe ? this.client.user?.lid : messageRaw.key.remoteJid;
             messageRaw.key.remoteJid = messageRaw.key.remoteJidAlt;
           }
           console.log(messageRaw);
@@ -1500,7 +1507,8 @@ export class BaileysStartupService extends ChannelStartupService {
             instanceId: string;
           } = {
             remoteJid: received.key.remoteJid,
-            pushName: received.key.fromMe ? '' : received.key.fromMe == null ? '' : received.pushName,
+            // Un mensaje propio no trae el nombre del contacto: undefined conserva el guardado.
+            pushName: received.key.fromMe === false && received.pushName ? received.pushName : undefined,
             profilePicUrl: (await this.profilePicture(received.key.remoteJid)).profilePictureUrl,
             instanceId: this.instanceId,
           };
@@ -1873,7 +1881,8 @@ export class BaileysStartupService extends ChannelStartupService {
   };
 
   private eventHandler() {
-    this.client.ev.process(async (events) => {
+    const eventSocket = this.client;
+    eventSocket.ev.process(async (events) => {
       this.eventProcessingQueue = this.eventProcessingQueue.then(async () => {
         try {
           if (!this.endSession) {
@@ -1909,7 +1918,7 @@ export class BaileysStartupService extends ChannelStartupService {
 
             if (events['messaging-history.set']) {
               const payload = events['messaging-history.set'];
-              await this.messageHandle['messaging-history.set'](payload);
+              await this.messageHandle['messaging-history.set'](payload, eventSocket);
             }
 
             if (events['messages.upsert']) {
@@ -2476,7 +2485,7 @@ export class BaileysStartupService extends ChannelStartupService {
 
               if (!media) {
                 this.logger.verbose('No valid media to upload (messageContextInfo only), skipping MinIO');
-                return;
+                throw new Error('Media upload unavailable; preserve message delivery');
               }
 
               const { buffer, mediaType, fileName, size } = media;
@@ -3845,6 +3854,8 @@ export class BaileysStartupService extends ChannelStartupService {
         throw 'Message not found';
       }
 
+      const mediaInputTypes = Object.keys(msg.message || {});
+
       for (const subtype of MessageSubtype) {
         if (msg.message[subtype]) {
           msg.message = msg.message[subtype].message;
@@ -3852,7 +3863,12 @@ export class BaileysStartupService extends ChannelStartupService {
       }
 
       if ('messageContextInfo' in msg.message && Object.keys(msg.message).length === 1) {
-        this.logger.verbose('Message contains only messageContextInfo, skipping media processing');
+        this.logger.warn({
+          message: 'Media preparation contains only messageContextInfo',
+          messageId: msg.key?.id,
+          inputTypes: mediaInputTypes,
+          resolvedTypes: Object.keys(msg.message),
+        });
         return null;
       }
 
@@ -4450,7 +4466,7 @@ export class BaileysStartupService extends ChannelStartupService {
 
     let groups = [];
     for (const group of fetch) {
-      const picture = await this.profilePicture(group.id);
+      const picture = getParticipants.getPictures === 'false' ? undefined : await this.profilePicture(group.id);
 
       const result = {
         id: group.id,
@@ -5011,6 +5027,68 @@ export class BaileysStartupService extends ChannelStartupService {
     } catch (error) {
       throw new InternalServerErrorException('Error getCatalog', error.toString());
     }
+  }
+
+  public async fetchHistory(jid: string) {
+    const socket = this.client;
+    if (
+      this.connectionStatus.state !== 'open' ||
+      !socket ||
+      !this.configService.get<Database>('DATABASE').SAVE_DATA.HISTORIC
+    )
+      return { status: 'unavailable' };
+    return this.onDemandHistory.request(jid, socket, async () => {
+      // Sólo relaciones explícitas de claves guardadas en la misma instancia.
+      const jids = await resolveHistoryJIDs(jid, async (target) => {
+        const rows = await this.prismaRepository.$queryRaw<{ peer: string }[]>`
+          SELECT DISTINCT CASE WHEN key->>'remoteJid' = ${target} THEN key->>'remoteJidAlt'
+               ELSE key->>'remoteJid' END AS peer
+          FROM "Message"
+          WHERE "instanceId" = ${this.instanceId}
+            AND (key->>'remoteJid' = ${target} OR key->>'remoteJidAlt' = ${target})
+            AND NULLIF(key->>'remoteJid', '') IS NOT NULL AND NULLIF(key->>'remoteJidAlt', '') IS NOT NULL
+            AND key->>'remoteJid' <> key->>'remoteJidAlt'
+          LIMIT 3`;
+        return rows.map((row) => row.peer);
+      });
+      if (!jids || this.client !== socket || this.connectionStatus.state !== 'open') return undefined;
+      const oldest = await this.prismaRepository.message.findFirst({
+        where: {
+          instanceId: this.instanceId,
+          OR: [...jids].map((remoteJid) => ({ key: { path: ['remoteJid'], equals: remoteJid } })),
+        },
+        orderBy: [{ messageTimestamp: 'asc' }, { id: 'asc' }],
+        select: { key: true, messageTimestamp: true },
+      });
+      if (
+        !oldest ||
+        !validHistoryKey(oldest.key as any, jids) ||
+        this.client !== socket ||
+        this.connectionStatus.state !== 'open'
+      )
+        return undefined;
+      return { jids, anchor: { key: oldest.key as any, timestamp: oldest.messageTimestamp } };
+    });
+  }
+
+  private async persistOnDemandHistory(records: WAMessage[]) {
+    // La tabla no tiene índice único por ID de WhatsApp; comprobar los IDs
+    // existentes antes de crear los registros, dentro de la misma transacción.
+    return this.prismaRepository.$transaction(async (tx) => {
+      const existing = await tx.message.findMany({
+        where: {
+          instanceId: this.instanceId,
+          OR: records.map((record) => ({ key: { path: ['id'], equals: record.key.id } })),
+        },
+        select: { key: true },
+      });
+      const existingIDs = new Set(existing.map((record) => (record.key as { id: string }).id));
+      const data = records
+        .filter((record) => !existingIDs.has(record.key.id))
+        .map((record) => this.prepareMessage(record));
+      if (!data.length) return 0;
+      return (await tx.message.createMany({ data, skipDuplicates: true })).count;
+    });
   }
 
   public async fetchMessages(query: Query<Message>) {

@@ -1,0 +1,82 @@
+diff --git a/lib/Socket/messages-recv.js b/lib/Socket/messages-recv.js
+index f2e2e10284db35d6673995be1eeb10647d68448f..91ffdf6ef5ae4211981db2a73fde625a31b7a09e 100644
+--- a/lib/Socket/messages-recv.js
++++ b/lib/Socket/messages-recv.js
+@@ -1166,11 +1166,13 @@ export const makeMessagesRecvSocket = (config) => {
+             return exec(node, false).catch(err => onUnexpectedError(err, identifier));
+         }
+     };
++    const handleStatus = node => sendMessageAck(node);
+     const makeOfflineNodeProcessor = () => {
+         const nodeProcessorMap = new Map([
+             ['message', handleMessage],
+             ['call', handleCall],
+             ['receipt', handleReceipt],
++            ['status', handleStatus],
+             ['notification', handleNotification]
+         ]);
+         const nodes = [];
+@@ -1189,7 +1191,11 @@ export const makeMessagesRecvSocket = (config) => {
+                         onUnexpectedError(new Error(`unknown offline node type: ${type}`), 'processing offline node');
+                         continue;
+                     }
+-                    await nodeProcessor(node);
++                    try {
++                        await nodeProcessor(node);
++                    } catch (error) {
++                        onUnexpectedError(error, 'processing offline nodes');
++                    }
+                 }
+                 isProcessing = false;
+             };
+@@ -1217,6 +1223,9 @@ export const makeMessagesRecvSocket = (config) => {
+     ws.on('CB:receipt', async (node) => {
+         await processNode('receipt', node, 'handling receipt', handleReceipt);
+     });
++    ws.on('CB:status', async (node) => {
++        await processNode('status', node, 'acknowledging status', handleStatus);
++    });
+     ws.on('CB:notification', async (node) => {
+         await processNode('notification', node, 'handling notification', handleNotification);
+     });
+diff --git a/lib/Utils/decode-wa-message.js b/lib/Utils/decode-wa-message.js
+index 794be801aa5d112b9667f468533078de65f9143c..01b1d1fbd220116473ff5f6d9adb70f2b44e1542 100644
+--- a/lib/Utils/decode-wa-message.js
++++ b/lib/Utils/decode-wa-message.js
+@@ -230,7 +230,14 @@ export const decryptMessageNode = (stanza, meId, meLid, repository, logger) => {
+                                 throw new Error(`Unknown e2e type: ${e2eType}`);
+                         }
+                         let msg = proto.Message.decode(e2eType !== 'plaintext' ? unpadRandomMax16(msgBuffer) : msgBuffer);
+-                        msg = msg.deviceSentMessage?.message || msg;
++                        const sentMessage = msg.deviceSentMessage?.message;
++                        if (sentMessage) {
++                            // El secreto de las ediciones viaja fuera del mensaje enviado desde otro dispositivo.
++                            if (msg.messageContextInfo?.messageSecret?.length && !sentMessage.messageContextInfo?.messageSecret?.length) {
++                                sentMessage.messageContextInfo = { ...sentMessage.messageContextInfo, messageSecret: msg.messageContextInfo.messageSecret };
++                            }
++                            msg = sentMessage;
++                        }
+                         if (msg.senderKeyDistributionMessage) {
+                             //eslint-disable-next-line max-depth
+                             try {
+diff --git a/lib/Utils/event-buffer.js b/lib/Utils/event-buffer.js
+index 6922384368e2465df23443b3b8642415a8c71424..c36a7fc2339e752209ff7b99265a4c1aec382e95 100644
+--- a/lib/Utils/event-buffer.js
++++ b/lib/Utils/event-buffer.js
+@@ -1,3 +1,4 @@
++import { proto } from '../../WAProto/index.js';
+ import EventEmitter from 'events';
+ import { WAMessageStatus } from '../Types/index.js';
+ import { trimUndefined } from './generics.js';
+@@ -103,6 +104,11 @@ export const makeEventBuffer = (logger) => {
+             };
+         },
+         emit(event, evData) {
++            // No mezclar historia solicitada con la inicial ni sobrescribir su
++            // syncType. Entregar cada respuesta ON_DEMAND como lote separado.
++            if (event === 'messaging-history.set' && evData?.syncType === proto.HistorySync.HistorySyncType.ON_DEMAND) {
++                return ev.emit('event', { [event]: evData });
++            }
+             if (isBuffering && BUFFERABLE_EVENT_SET.has(event)) {
+                 append(data, historyCache, event, evData, logger);
+                 return true;

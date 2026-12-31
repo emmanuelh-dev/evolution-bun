@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && tsup",
     "start": "tsx ./src/main.ts",
     "start:prod": "node dist/main",
+    "start:bun": "bun dist/main.js",
     "dev:server": "tsx watch ./src/main.ts",
     "test": "tsx watch ./test/all.test.ts",
     "lint": "eslint --fix --ext .ts src",
@@ -154,5 +155,8 @@
     "tsconfig-paths": "^4.2.0",
     "tsx": "^4.20.5",
     "typescript": "^5.7.2"
+  },
+  "patchedDependencies": {
+    "baileys@7.0.0-rc.9": "patches/baileys@7.0.0-rc.9.patch"
   }
 }

@@ -10,10 +10,12 @@ LABEL contact="contato@evolution-api.com"
 WORKDIR /evolution
 
 COPY ./package*.json ./
+COPY ./patches ./patches
 COPY ./tsconfig.json ./
 COPY ./tsup.config.ts ./
 
-RUN npm ci --silent
+RUN npm ci --silent && \
+    patch -d node_modules/baileys -p1 < patches/baileys@7.0.0-rc.9.patch
 
 COPY ./src ./src
 COPY ./public ./public
