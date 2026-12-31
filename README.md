@@ -2,6 +2,18 @@
 
 Esta variante de **Evolution API 2.3.7** funciona sin registrar el servidor ni activar una licencia en un servicio externo. La elegí para conservar el flujo de instalación de esta versión y corregir problemas concretos de recepción de WhatsApp. La API sigue protegida por la clave local `AUTHENTICATION_API_KEY`. Se aplican las condiciones de la [licencia de Evolution API](LICENSE).
 
+## Rendimiento
+
+Con Bun usa 23 % menos RAM en reposo que la versión oficial con Node, a una velocidad prácticamente igual.
+
+| RAM | Node | Bun | Ahorro |
+|---|---|---|---|
+| En reposo | 260 MB | **200 MB** | 23 % |
+| Pico con carga | 289 MB | **250 MB** | 14 % |
+| 3 s después | 289 MB | **227 MB** | 22 % |
+
+Node: Evolution API 2.3.7 oficial con Node.js 26. Bun: esta versión con Bun 1.5.0. Mediana de 3 corridas de 4,000 peticiones a la API, sin un teléfono conectado. La velocidad y cómo se midió están en [RENDIMIENTO.md](RENDIMIENTO.md).
+
 ## Cambios de esta versión
 
 - Solicita el historial de un chat individual con `POST /chat/fetchHistory/{instance}` y el campo `jid` en el cuerpo JSON.
@@ -22,10 +34,6 @@ bun run start:bun
 ```
 
 Bun aplica el [parche de Baileys](patches/baileys@7.0.0-rc.9.patch) durante la instalación. Comprueba el servidor en la raíz de `SERVER_URL` y envía la clave en el encabezado `apikey` al consultar `/instance/fetchInstances`.
-
-## Rendimiento
-
-Con Bun usa 23 % menos RAM en reposo que la versión oficial con Node. Las cifras y cómo se midieron están en [RENDIMIENTO.md](RENDIMIENTO.md).
 
 ## Documentación original
 
