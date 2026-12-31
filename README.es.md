@@ -6,16 +6,24 @@ Esta variante de **Evolution API 2.3.7** corre con Bun y funciona sin registrar 
 
 ## Rendimiento
 
-Compilada a código de máquina, usa 64 % menos RAM en reposo que la versión oficial con Node. Sin compilar, usa 44 % menos. La velocidad de respuesta es prácticamente la misma.
+Con el mismo código de Evolution API 2.3.7 y las integraciones activadas, la versión compilada con Bun atendió **2.9 veces más peticiones por segundo** que Node.js 22 y usó **51 % menos RAM en reposo**.
 
-| | Oficial | Con Bun | Compilada |
-|---|---|---|---|
-| RAM en reposo | 260 MB | 146 MB | **94 MB** |
-| RAM pico con carga | 289 MB | 188 MB | **113 MB** |
-| RAM 3 s después | 289 MB | 175 MB | **111 MB** |
-| Arranque | 1.7 s | 0.7 s | **0.2 s** |
+| Prueba de la API | Node.js 22 | Bun 1.5.0 | Bun 1.5.0 compilado |
+|---|---:|---:|---:|
+| Arranque hasta la primera respuesta HTTP | 700 ms | 486 ms | **66 ms** |
+| Peticiones por segundo | 2,860 | 7,109 | **8,349** |
+| Latencia mediana | 7.2 ms | 2.8 ms | **2.4 ms** |
+| Latencia del percentil 99 | 14 ms | 7.8 ms | **5 ms** |
+| RAM del proceso en reposo | 193 MiB | 127 MiB | **95 MiB** |
+| Pico de RAM del proceso | 202 MiB | 203 MiB | **124 MiB** |
 
-Oficial: Evolution API 2.3.7 con Node.js 26. Las otras dos: esta versión con Bun 1.5.0 y lo opcional apagado. Mediana de 3 corridas de 4,000 peticiones a la API, sin un teléfono conectado. La velocidad y cómo se midió están en [RENDIMIENTO.md](RENDIMIENTO.md).
+Cada cifra es la mediana de tres corridas de 4,000 peticiones con 20 clientes simultáneos. Las 36,000 peticiones a `/instance/fetchInstances` y `/instance/connectionState/{instance}` terminaron sin errores. La prueba aislada usó PostgreSQL 16, Redis, WebSocket, Chatwoot, OpenAI, Typebot, Dify, Flowise, EvoAI, n8n y un servicio S3 simulado en local. Se hizo sin teléfonos conectados. [Prueba anterior con las integraciones opcionales apagadas](RENDIMIENTO.md)
+
+### Entrega de mensajes en ráfagas
+
+En otra prueba, la versión compilada procesó 30 mensajes de texto sintéticos del mismo contacto. Cada consulta simulada de la foto de perfil tardó 40 ms. Al consultar la foto por cada mensaje, el 95 % de los webhooks llegó en **1.26 segundos** desde el inicio del lote. Al reutilizar la primera consulta durante el lote, ese tiempo bajó a **165 ms**. En ambos casos llegaron los 30 mensajes una sola vez.
+
+La caché de fotos se usó solo en la prueba. La medición cubre la entrega a un webhook local desde que Evolution recibe el lote.
 
 ## Cambios de esta versión
 
