@@ -742,20 +742,28 @@ export class ChannelStartupService {
     const offset = query?.skip ? Prisma.sql`OFFSET ${query.skip}` : Prisma.sql``;
 
     const results = await this.prismaRepository.$queryRaw`
-      WITH rankedMessages AS (
-        SELECT DISTINCT ON ("Message"."key"->>'remoteJid') 
+      WITH incomingNames AS (
+        SELECT DISTINCT ON ("key"->>'remoteJid')
+          "key"->>'remoteJid' AS jid, "pushName"
+        FROM "Message"
+        WHERE "instanceId" = ${this.instanceId}
+          AND "key"->>'fromMe' = 'false' AND NULLIF(BTRIM("pushName"), '') IS NOT NULL
+          ${remoteJid ? Prisma.sql`AND "key"->>'remoteJid' = ${remoteJid}` : Prisma.sql``}
+        ORDER BY "key"->>'remoteJid', "messageTimestamp" DESC, "id" DESC
+      ), rankedMessages AS (
+        SELECT DISTINCT ON ("Message"."key"->>'remoteJid')
           "Contact"."id" as "contactId",
           "Message"."key"->>'remoteJid' as "remoteJid",
-          CASE 
-            WHEN "Message"."key"->>'remoteJid' LIKE '%@g.us' THEN COALESCE("Chat"."name", "Contact"."pushName")
-            ELSE COALESCE("Contact"."pushName", "Message"."pushName")
+          CASE
+            WHEN "Message"."key"->>'remoteJid' LIKE '%@g.us'
+              THEN COALESCE(NULLIF(BTRIM("Chat"."name"), ''), NULLIF(BTRIM("Contact"."pushName"), ''))
+            ELSE COALESCE(NULLIF(BTRIM("Contact"."pushName"), ''), NULLIF(BTRIM("Chat"."name"), ''), incomingNames."pushName")
           END as "pushName",
           "Contact"."profilePicUrl",
           COALESCE(
             to_timestamp("Message"."messageTimestamp"::double precision), 
             "Contact"."updatedAt"
           ) as "updatedAt",
-          "Chat"."name" as "pushName",
           "Chat"."createdAt" as "windowStart",
           "Chat"."createdAt" + INTERVAL '24 hours' as "windowExpires",
           "Chat"."unreadMessages" as "unreadMessages",
@@ -776,15 +784,16 @@ export class ChannelStartupService {
           "Message"."sessionId" AS "lastMessageSessionId",
           "Message"."status" AS "lastMessageStatus"
         FROM "Message"
+        LEFT JOIN incomingNames ON incomingNames.jid = "Message"."key"->>'remoteJid'
         LEFT JOIN "Contact" ON "Contact"."remoteJid" = "Message"."key"->>'remoteJid' AND "Contact"."instanceId" = "Message"."instanceId"
         LEFT JOIN "Chat" ON "Chat"."remoteJid" = "Message"."key"->>'remoteJid' AND "Chat"."instanceId" = "Message"."instanceId"
         WHERE "Message"."instanceId" = ${this.instanceId}
         ${remoteJid ? Prisma.sql`AND "Message"."key"->>'remoteJid' = ${remoteJid}` : Prisma.sql``}
         ${timestampFilter}
-        ORDER BY "Message"."key"->>'remoteJid', "Message"."messageTimestamp" DESC
+        ORDER BY "Message"."key"->>'remoteJid', "Message"."messageTimestamp" DESC, "Message"."id" DESC
       )
       SELECT * FROM rankedMessages 
-      ORDER BY "updatedAt" DESC NULLS LAST
+      ORDER BY "updatedAt" DESC NULLS LAST, "remoteJid"
       ${limit}
       ${offset};
     `;

@@ -1,0 +1,828 @@
+diff --git a/src/layout/InstanceLayout.tsx b/src/layout/InstanceLayout.tsx
+index 9a05406..6c2b56d 100644
+--- a/src/layout/InstanceLayout.tsx
++++ b/src/layout/InstanceLayout.tsx
+@@ -1,5 +1,5 @@
+ import React from "react";
+-import { useParams } from "react-router-dom";
++import { useMatch, useParams } from "react-router-dom";
+
+ import { Footer } from "@/components/footer";
+ import { Header } from "@/components/header";
+@@ -13,6 +13,7 @@ interface LayoutProps {
+ }
+
+ function InstanceLayout({ children }: LayoutProps) {
++  const chat = useMatch("/manager/instance/:instanceId/chat/*");
+   const { instanceId } = useParams<{ instanceId: string }>();
+
+   return (
+@@ -21,7 +22,7 @@ function InstanceLayout({ children }: LayoutProps) {
+         <Header instanceId={instanceId} />
+
+         <div className="flex min-h-[calc(100vh_-_56px)] flex-1 flex-col md:flex-row">
+-          <ScrollArea className="mr-2 py-6 md:w-64">
++          <ScrollArea className={chat ? "hidden mr-2 py-6 md:block md:w-64" : "mr-2 py-6 md:w-64"}>
+             <div className="flex h-full">
+               <Sidebar />
+             </div>
+diff --git a/src/lib/queries/api.ts b/src/lib/queries/api.ts
+index c469980..b9fb741 100644
+--- a/src/lib/queries/api.ts
++++ b/src/lib/queries/api.ts
+@@ -13,7 +13,7 @@ api.interceptors.request.use(
+       config.baseURL = apiUrl.toString();
+     }
+
+-    if (!config.headers.apiKey || config.headers.apiKey === "") {
++    if (!config.headers.get("apikey")) {
+       const token = getToken(TOKEN_ID.INSTANCE_TOKEN);
+       if (token) {
+         config.headers.apikey = `${token}`;
+@@ -38,7 +38,7 @@ apiGlobal.interceptors.request.use(
+       config.baseURL = apiUrl.toString();
+     }
+
+-    if (!config.headers.apiKey || config.headers.apiKey === "") {
++    if (!config.headers.get("apikey")) {
+       const token = getToken(TOKEN_ID.TOKEN);
+       if (token) {
+         config.headers.apikey = `${token}`;
+diff --git a/src/lib/queries/chat/findChats.ts b/src/lib/queries/chat/findChats.ts
+index 50e5ef4..d8e3eed 100644
+--- a/src/lib/queries/chat/findChats.ts
++++ b/src/lib/queries/chat/findChats.ts
+@@ -6,23 +6,28 @@ import { FindChatsResponse } from "./types";
+
+ interface IParams {
+   instanceName: string;
++  instanceToken?: string;
+ }
+
+ const queryKey = (params: Partial<IParams>) => ["chats", "findChats", JSON.stringify(params)];
+
+-export const findChats = async ({ instanceName }: IParams) => {
+-  const response = await api.post(`/chat/findChats/${instanceName}`, {
+-    where: {},
+-  });
++export const findChats = async ({ instanceName, instanceToken }: IParams) => {
++  const response = await api.post(
++    `/chat/findChats/${instanceName}`,
++    {
++      where: {},
++    },
++    { headers: { apikey: instanceToken } },
++  );
+   return response.data;
+ };
+
+ export const useFindChats = (props: UseQueryParams<FindChatsResponse> & Partial<IParams>) => {
+-  const { instanceName, ...rest } = props;
++  const { instanceName, instanceToken, ...rest } = props;
+   return useQuery<FindChatsResponse>({
+     ...rest,
+     queryKey: queryKey({ instanceName }),
+-    queryFn: () => findChats({ instanceName: instanceName! }),
++    queryFn: () => findChats({ instanceName: instanceName!, instanceToken }),
+     enabled: !!instanceName,
+   });
+ };
+diff --git a/src/lib/queries/chat/findMessages.ts b/src/lib/queries/chat/findMessages.ts
+index 292742e..eb45488 100644
+--- a/src/lib/queries/chat/findMessages.ts
++++ b/src/lib/queries/chat/findMessages.ts
+@@ -6,15 +6,20 @@ import { FindMessagesResponse } from "./types";
+
+ interface IParams {
+   instanceName: string;
++  instanceToken?: string;
+   remoteJid: string;
+ }
+
+ const queryKey = (params: Partial<IParams>) => ["chats", "findMessages", JSON.stringify(params)];
+
+-export const findMessages = async ({ instanceName, remoteJid }: IParams) => {
+-  const response = await api.post(`/chat/findMessages/${instanceName}`, {
+-    where: { key: { remoteJid } },
+-  });
++export const findMessages = async ({ instanceName, remoteJid, instanceToken }: IParams) => {
++  const response = await api.post(
++    `/chat/findMessages/${instanceName}`,
++    {
++      where: { key: { remoteJid } },
++    },
++    { headers: { apikey: instanceToken } },
++  );
+   if (response.data?.messages?.records) {
+     return response.data.messages.records;
+   }
+@@ -22,11 +27,11 @@ export const findMessages = async ({ instanceName, remoteJid }: IParams) => {
+ };
+
+ export const useFindMessages = (props: UseQueryParams<FindMessagesResponse> & Partial<IParams>) => {
+-  const { instanceName, remoteJid, ...rest } = props;
++  const { instanceName, remoteJid, instanceToken, ...rest } = props;
+   return useQuery<FindMessagesResponse>({
+     ...rest,
+     queryKey: queryKey({ instanceName, remoteJid }),
+-    queryFn: () => findMessages({ instanceName: instanceName!, remoteJid: remoteJid! }),
++    queryFn: () => findMessages({ instanceName: instanceName!, remoteJid: remoteJid!, instanceToken }),
+     enabled: !!instanceName && !!remoteJid,
+   });
+ };
+diff --git a/src/pages/instance/Chat/index.tsx b/src/pages/instance/Chat/index.tsx
+index a5584c4..2775247 100644
+--- a/src/pages/instance/Chat/index.tsx
++++ b/src/pages/instance/Chat/index.tsx
+@@ -1,7 +1,7 @@
+ import "./style.css";
+-import { User, MessageCircle, PlusIcon } from "lucide-react";
+-import { useCallback, useEffect, useRef, useState } from "react";
+-import { Link, useNavigate, useParams } from "react-router-dom";
++import { ArrowLeft, User, MessageCircle, PlusIcon } from "lucide-react";
++import { useCallback, useRef, useState } from "react";
++import { Link, useParams } from "react-router-dom";
+
+ import { Button } from "@/components/ui/button";
+ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+@@ -11,22 +11,13 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+ import { useInstance } from "@/contexts/InstanceContext";
+
+ import { useFindChats } from "@/lib/queries/chat/findChats";
+-import { getToken, TOKEN_ID } from "@/lib/queries/token";
+
+ import { Chat as ChatType } from "@/types/evolution.types";
+
+-import React from "react";
+ import { useMediaQuery } from "@/utils/useMediaQuery";
+
+-import { connectSocket, disconnectSocket } from "@/services/websocket/socket";
+-
+ import { Messages } from "./messages";
+
+-// Simple utility function
+-const formatJid = (remoteJid: string): string => {
+-  return remoteJid.split("@")[0];
+-};
+-
+ function Chat() {
+   const isMD = useMediaQuery("(min-width: 768px)");
+   const lastMessageRef = useRef<HTMLDivElement | null>(null);
+@@ -34,116 +25,19 @@ function Chat() {
+   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+   const { instance } = useInstance();
+
+-  // Local state for real-time chats (to supplement React Query data)
+-  const [realtimeChats, setRealtimeChats] = useState<ChatType[]>([]);
+-
+-  const { data: chats, isSuccess } = useFindChats({
++  const { instanceId, remoteJid } = useParams();
++  const {
++    data: chats,
++    isLoading,
++    isError,
++  } = useFindChats({
+     instanceName: instance?.name,
++    instanceToken: instance?.token,
++    refetchInterval: 5000,
++    refetchIntervalInBackground: false,
+   });
+-
+-  // Combine React Query chats with real-time updates
+-  const allChats = React.useMemo(() => {
+-    if (!chats) return realtimeChats;
+-
+-    // Merge chats from React Query with real-time updates
+-    const chatMap = new Map();
+-
+-    // First add all chats from React Query
+-    chats.forEach((chat) => chatMap.set(chat.remoteJid, chat));
+-
+-    // Then add/update with real-time chats
+-    realtimeChats.forEach((chat) => {
+-      const existing = chatMap.get(chat.remoteJid);
+-      if (existing) {
+-        // Update existing chat with newer data
+-        chatMap.set(chat.remoteJid, { ...existing, ...chat });
+-      } else {
+-        // Add new chat from real-time updates
+-        chatMap.set(chat.remoteJid, chat);
+-      }
+-    });
+-
+-    return Array.from(chatMap.values());
+-  }, [chats, realtimeChats]);
+-
+-  const { instanceId, remoteJid } = useParams<{
+-    instanceId: string;
+-    remoteJid: string;
+-  }>();
+-
+-  const navigate = useNavigate();
+-
+-  // Add websocket functionality for real-time updates
+-  useEffect(() => {
+-    if (!instance?.name) return;
+-
+-    const serverUrl = getToken(TOKEN_ID.API_URL);
+-    if (!serverUrl) {
+-      console.error("API URL not found in localStorage");
+-      return;
+-    }
+-
+-    const socket = connectSocket(serverUrl);
+-
+-    // Function to update chats from websocket events
+-    const updateChatsFromWebsocket = (_eventType: string, data: any) => {
+-      if (!instance) return;
+-
+-      if (data.instance !== instance.name) {
+-        return;
+-      }
+-
+-      const messageRemoteJid = data?.data?.key?.remoteJid;
+-      if (!messageRemoteJid) {
+-        return;
+-      }
+-
+-      setRealtimeChats((prevChats) => {
+-        const existingChatIndex = prevChats.findIndex((chat) => chat.remoteJid === messageRemoteJid);
+-
+-        // Create or update chat object
+-        const chatObject: ChatType = {
+-          id: messageRemoteJid,
+-          remoteJid: messageRemoteJid,
+-          pushName: data?.data?.pushName || formatJid(messageRemoteJid),
+-          profilePicUrl: data?.data?.key?.profilePictureUrl || "",
+-          // Add other required fields
+-          ...data?.data,
+-        };
+-
+-        if (existingChatIndex !== -1) {
+-          // Update existing chat
+-          const updatedChats = [...prevChats];
+-          updatedChats[existingChatIndex] = {
+-            ...updatedChats[existingChatIndex],
+-            ...chatObject,
+-          };
+-          return updatedChats;
+-        } else {
+-          // Add new chat
+-          return [...prevChats, chatObject];
+-        }
+-      });
+-    };
+-
+-    // Set up event listeners
+-    socket.on("messages.upsert", (data: any) => {
+-      updateChatsFromWebsocket("messages.upsert", data);
+-    });
+-
+-    socket.on("send.message", (data: any) => {
+-      updateChatsFromWebsocket("send.message", data);
+-    });
+-
+-    socket.connect();
+-
+-    // Cleanup function
+-    return () => {
+-      socket.off("messages.upsert");
+-      socket.off("send.message");
+-      disconnectSocket(socket);
+-    };
+-  }, [instance?.name]);
++  const chatPath = `/manager/instance/${instanceId}/chat`;
++  const selectedChat = chats?.find((chat) => chat.remoteJid === remoteJid);
+
+   const scrollToBottom = useCallback(() => {
+     if (lastMessageRef.current) {
+@@ -161,107 +55,128 @@ function Chat() {
+     }
+   };
+
+-  useEffect(() => {
+-    if (isSuccess) {
+-      scrollToBottom();
+-    }
+-  }, [isSuccess, scrollToBottom]);
+-
+-  const handleChat = (id: string) => {
+-    navigate(`/manager/instance/${instanceId}/chat/${id}`);
+-  };
+-
+   return (
+     <div className="h-[calc(100vh-160px)] overflow-hidden">
+-      <ResizablePanelGroup direction={isMD ? "horizontal" : "vertical"} className="h-full">
+-        <ResizablePanel defaultSize={20}>
+-          <div className="hidden h-full flex-col bg-background text-foreground md:flex">
+-            <div className="flex-shrink-0 p-2">
+-              <Button variant="ghost" className="w-full justify-start gap-2 px-2 text-left">
+-                <div className="flex h-7 w-7 items-center justify-center rounded-full">
+-                  <MessageCircle className="h-4 w-4" />
+-                </div>
+-                <div className="grow overflow-hidden text-ellipsis whitespace-nowrap text-sm">Chat</div>
+-                <PlusIcon className="h-4 w-4" />
+-              </Button>
+-            </div>
+-            <Tabs defaultValue="contacts" className="flex flex-col flex-1 min-h-0">
+-              <TabsList className="tabs-chat flex-shrink-0">
+-                <TabsTrigger value="contacts">Contatos</TabsTrigger>
+-                <TabsTrigger value="groups">Grupos</TabsTrigger>
+-              </TabsList>
+-              <TabsContent value="contacts" className="flex-1 overflow-hidden">
+-                <div className="h-full overflow-auto">
+-                  <div className="grid gap-1 p-2 text-foreground">
+-                    <div className="px-2 text-xs font-medium text-muted-foreground">Contatos</div>
+-                    {chats?.map(
+-                      (chat: ChatType) =>
+-                        chat.remoteJid.includes("@s.whatsapp.net") && (
+-                          <Link
+-                            key={chat.id}
+-                            to="#"
+-                            onClick={() => handleChat(chat.remoteJid)}
+-                            className={`chat-item flex items-center overflow-hidden truncate whitespace-nowrap rounded-md border-b border-gray-600/50 p-2 text-sm transition-colors hover:bg-muted/50 ${
+-                              remoteJid === chat.remoteJid ? "active" : ""
+-                            }`}>
+-                            <span className="chat-avatar mr-2">
+-                              <Avatar className="h-8 w-8">
+-                                <AvatarImage src={chat.profilePicUrl} alt={chat.pushName || chat.remoteJid.split("@")[0]} />
+-                                <AvatarFallback className="bg-slate-700 text-slate-300 border border-slate-600">
+-                                  <User className="h-5 w-5" />
+-                                </AvatarFallback>
+-                              </Avatar>
+-                            </span>
+-                            <div className="min-w-0 flex-1">
+-                              <span className="chat-title block font-medium">{chat.pushName || chat.remoteJid.split("@")[0]}</span>
+-                              <span className="chat-description block text-xs text-gray-500">{chat.remoteJid.split("@")[0]}</span>
+-                            </div>
+-                          </Link>
+-                        ),
+-                    )}
++      <ResizablePanelGroup key={isMD ? "desktop" : remoteJid ? "thread" : "list"} direction={isMD ? "horizontal" : "vertical"} className="h-full">
++        {(isMD || !remoteJid) && (
++          <ResizablePanel defaultSize={isMD ? 25 : 100}>
++            <div className="flex h-full flex-col bg-background text-foreground">
++              <div className="flex-shrink-0 p-2">
++                <Link to={`/manager/instance/${instanceId}/dashboard`} className="inline-flex p-2 md:hidden" aria-label="Voltar ao painel">
++                  <ArrowLeft size={18} />
++                </Link>
++                <Button variant="ghost" className="w-full justify-start gap-2 px-2 text-left">
++                  <div className="flex h-7 w-7 items-center justify-center rounded-full">
++                    <MessageCircle className="h-4 w-4" />
++                  </div>
++                  <div className="grow overflow-hidden text-ellipsis whitespace-nowrap text-sm">Chat</div>
++                  <PlusIcon className="h-4 w-4" />
++                </Button>
++              </div>
++              {isLoading && (
++                <p role="status" className="p-3">
++                  Carregando conversas…
++                </p>
++              )}
++              {isError && (
++                <p role="alert" className="p-3">
++                  Erro ao atualizar conversas.
++                </p>
++              )}
++              {chats?.length === 0 && <p className="p-3">Nenhuma conversa.</p>}
++              <Tabs defaultValue={remoteJid?.endsWith("@g.us") ? "groups" : "contacts"} className="flex flex-col flex-1 min-h-0">
++                <TabsList className="tabs-chat flex-shrink-0">
++                  <TabsTrigger value="contacts">Contatos</TabsTrigger>
++                  <TabsTrigger value="groups">Grupos</TabsTrigger>
++                </TabsList>
++                <TabsContent value="contacts" className="flex-1 overflow-hidden">
++                  <div className="h-full overflow-auto">
++                    <div className="grid gap-1 p-2 text-foreground">
++                      <div className="px-2 text-xs font-medium text-muted-foreground">Contatos</div>
++                      {chats?.map(
++                        (chat: ChatType) =>
++                          /@(s\.whatsapp\.net|lid|c\.us)$/.test(chat.remoteJid) && (
++                            <Link
++                              key={chat.remoteJid}
++                              to={`${chatPath}/${encodeURIComponent(chat.remoteJid)}`}
++                              className={`chat-item flex items-center overflow-hidden truncate whitespace-nowrap rounded-md border-b border-gray-600/50 p-2 text-sm transition-colors hover:bg-muted/50 ${
++                                remoteJid === chat.remoteJid ? "active" : ""
++                              }`}>
++                              <span className="chat-avatar mr-2">
++                                <Avatar className="h-8 w-8">
++                                  <AvatarImage src={chat.profilePicUrl} alt={chat.pushName || chat.remoteJid.split("@")[0]} />
++                                  <AvatarFallback className="bg-slate-700 text-slate-300 border border-slate-600">
++                                    <User className="h-5 w-5" />
++                                  </AvatarFallback>
++                                </Avatar>
++                              </span>
++                              <div className="min-w-0 flex-1">
++                                <span className="chat-title block font-medium">{chat.pushName || chat.remoteJid.split("@")[0]}</span>
++                                <span className="chat-description block text-xs text-gray-500">{chat.remoteJid.split("@")[0]}</span>
++                              </div>
++                            </Link>
++                          ),
++                      )}
++                    </div>
+                   </div>
+-                </div>
+-              </TabsContent>
+-              <TabsContent value="groups" className="flex-1 overflow-hidden">
+-                <div className="h-full overflow-auto">
+-                  <div className="grid gap-1 p-2 text-foreground">
+-                    {allChats?.map(
+-                      (chat: ChatType) =>
+-                        chat.remoteJid.includes("@g.us") && (
+-                          <Link
+-                            key={chat.id}
+-                            to="#"
+-                            onClick={() => handleChat(chat.remoteJid)}
+-                            className={`chat-item flex items-center overflow-hidden truncate whitespace-nowrap rounded-md border-b border-gray-600/50 p-2 text-sm transition-colors hover:bg-muted/50 ${
+-                              remoteJid === chat.remoteJid ? "active" : ""
+-                            }`}>
+-                            <span className="chat-avatar mr-2">
+-                              <Avatar className="h-8 w-8">
+-                                <AvatarImage src={chat.profilePicUrl} alt={chat.pushName || chat.remoteJid.split("@")[0]} />
+-                                <AvatarFallback className="bg-slate-700 text-slate-300 border border-slate-600">
+-                                  <User className="h-5 w-5" />
+-                                </AvatarFallback>
+-                              </Avatar>
+-                            </span>
+-                            <div className="min-w-0 flex-1">
+-                              <span className="chat-title block font-medium">{chat.pushName || chat.remoteJid.split("@")[0]}</span>
+-                              <span className="chat-description block text-xs text-gray-500">{chat.remoteJid}</span>
+-                            </div>
+-                          </Link>
+-                        ),
+-                    )}
++                </TabsContent>
++                <TabsContent value="groups" className="flex-1 overflow-hidden">
++                  <div className="h-full overflow-auto">
++                    <div className="grid gap-1 p-2 text-foreground">
++                      {chats?.map(
++                        (chat: ChatType) =>
++                          chat.remoteJid.endsWith("@g.us") && (
++                            <Link
++                              key={chat.remoteJid}
++                              to={`${chatPath}/${encodeURIComponent(chat.remoteJid)}`}
++                              className={`chat-item flex items-center overflow-hidden truncate whitespace-nowrap rounded-md border-b border-gray-600/50 p-2 text-sm transition-colors hover:bg-muted/50 ${
++                                remoteJid === chat.remoteJid ? "active" : ""
++                              }`}>
++                              <span className="chat-avatar mr-2">
++                                <Avatar className="h-8 w-8">
++                                  <AvatarImage src={chat.profilePicUrl} alt={chat.pushName || chat.remoteJid.split("@")[0]} />
++                                  <AvatarFallback className="bg-slate-700 text-slate-300 border border-slate-600">
++                                    <User className="h-5 w-5" />
++                                  </AvatarFallback>
++                                </Avatar>
++                              </span>
++                              <div className="min-w-0 flex-1">
++                                <span className="chat-title block font-medium">{chat.pushName || chat.remoteJid.split("@")[0]}</span>
++                                <span className="chat-description block text-xs text-gray-500">{chat.remoteJid}</span>
++                              </div>
++                            </Link>
++                          ),
++                      )}
++                    </div>
+                   </div>
+-                </div>
+-              </TabsContent>
+-            </Tabs>
+-          </div>
+-        </ResizablePanel>
+-        <ResizableHandle withHandle className="border border-black" />
+-        <ResizablePanel>
+-          {remoteJid && (
+-            <Messages textareaRef={textareaRef} handleTextareaChange={handleTextareaChange} textareaHeight={textareaHeight} lastMessageRef={lastMessageRef} scrollToBottom={scrollToBottom} />
+-          )}
+-        </ResizablePanel>
++                </TabsContent>
++              </Tabs>
++            </div>
++          </ResizablePanel>
++        )}
++        {(isMD || remoteJid) && (
++          <>
++            {isMD && <ResizableHandle withHandle className="border border-border" />}
++            <ResizablePanel className="flex flex-col">
++              {remoteJid && (
++                <Link to={chatPath} className="inline-flex items-center gap-2 p-2 md:hidden">
++                  <ArrowLeft size={18} /> Conversas
++                </Link>
++              )}
++              {remoteJid && (
++                <Messages
++                  key={remoteJid}
++                  chat={selectedChat}
++                  textareaRef={textareaRef}
++                  handleTextareaChange={handleTextareaChange}
++                  textareaHeight={textareaHeight}
++                  lastMessageRef={lastMessageRef}
++                  scrollToBottom={scrollToBottom}
++                />
++              )}
++            </ResizablePanel>
++          </>
++        )}
+       </ResizablePanelGroup>
+     </div>
+   );
+diff --git a/src/pages/instance/Chat/messages.tsx b/src/pages/instance/Chat/messages.tsx
+index e7eee2a..a58cc2a 100644
+--- a/src/pages/instance/Chat/messages.tsx
++++ b/src/pages/instance/Chat/messages.tsx
+@@ -1,6 +1,6 @@
+ import { DropdownMenu, DropdownMenuTrigger } from "@radix-ui/react-dropdown-menu";
+ import { ArrowRightIcon, ChevronDownIcon, SparkleIcon, User, ZapIcon } from "lucide-react";
+-import { RefObject, useEffect, useMemo, useState } from "react";
++import { RefObject, useEffect, useMemo, useRef, useState } from "react";
+ import { useParams } from "react-router-dom";
+
+ import { Button } from "@/components/ui/button";
+@@ -10,20 +10,18 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+
+ import { useInstance } from "@/contexts/InstanceContext";
+
+-import { useFindChat } from "@/lib/queries/chat/findChat";
+ import { useFindMessages } from "@/lib/queries/chat/findMessages";
+ import { useSendMessage, useSendMedia } from "@/lib/queries/chat/sendMessage";
+-import { getToken, TOKEN_ID } from "@/lib/queries/token";
+
+-import { Message } from "@/types/evolution.types";
++import { Chat, Message } from "@/types/evolution.types";
+
+-import { connectSocket, disconnectSocket } from "@/services/websocket/socket";
+
+ // Import components from EmbedChatMessage for attachment functionality
+ import { MediaOptions } from "../EmbedChatMessage/InputMessage/media-options";
+ import { SelectedMedia } from "../EmbedChatMessage/InputMessage/selected-media";
+
+ type MessagesProps = {
++  chat?: Chat;
+   textareaRef: RefObject<HTMLTextAreaElement>;
+   handleTextareaChange: () => void;
+   textareaHeight: string;
+@@ -182,6 +180,7 @@ const MessageContent = ({ message }: { message: Message }) => {
+
+       return <span>{getMessageText(message.message)}</span>;
+
++    case "buttonMessage":
+     case "extendedTextMessage":
+       return <span>{message.message.conversation ?? message.message.extendedTextMessage?.text}</span>;
+
+@@ -276,6 +275,7 @@ const MessageContent = ({ message }: { message: Message }) => {
+       return <img src={message.message.mediaUrl} alt="Sticker" className="max-w-32 max-h-32 object-contain" />;
+
+     default:
++      if (message.message?.conversation) return <span>{message.message.conversation}</span>;
+       // Fallback for unknown message types
+       return (
+         <div className="text-xs text-muted-foreground bg-muted p-2 rounded max-w-xs">
+@@ -288,12 +288,11 @@ const MessageContent = ({ message }: { message: Message }) => {
+   }
+ };
+
+-function Messages({ textareaRef, handleTextareaChange, textareaHeight, lastMessageRef, scrollToBottom }: MessagesProps) {
++function Messages({ chat, textareaRef, handleTextareaChange, textareaHeight, lastMessageRef, scrollToBottom }: MessagesProps) {
+   const { instance } = useInstance();
+   const [messageText, setMessageText] = useState("");
+   const [isSending, setIsSending] = useState(false);
+   const [selectedMedia, setSelectedMedia] = useState<File | null>(null);
+-  const [realtimeMessages, setRealtimeMessages] = useState<Message[]>([]);
+   const { sendText: sendTextMutation } = useSendMessage();
+   const { sendMedia: sendMediaMutation } = useSendMedia();
+
+@@ -398,108 +397,21 @@ function Messages({ textareaRef, handleTextareaChange, textareaHeight, lastMessa
+     setMessageText(e.target.value);
+     handleTextareaChange();
+   };
+-  const { data: chat } = useFindChat({
++  const { data: messages, isLoading, isError } = useFindMessages({
+     remoteJid,
+     instanceName: instance?.name,
++    instanceToken: instance?.token,
++    refetchInterval: 3000,
++    refetchIntervalInBackground: false,
+   });
+-
+-  const { data: messages, isSuccess } = useFindMessages({
+-    remoteJid,
+-    instanceName: instance?.name,
+-  });
+-
+-  // Combine React Query messages with real-time updates
++  const following = useRef(true);
+   const allMessages = useMemo(() => {
+-    if (!messages) return realtimeMessages;
+-
+-    // Merge messages from React Query with real-time updates
+-    const messageMap = new Map();
+-
+-    // First add all messages from React Query
+-    messages.forEach((message) => messageMap.set(message.key.id, message));
+-
+-    // Then add/update with real-time messages
+-    realtimeMessages.forEach((message) => {
+-      messageMap.set(message.key.id, message);
+-    });
+-
+-    return Array.from(messageMap.values());
+-  }, [messages, realtimeMessages]);
+-
+-  // Add websocket functionality for real-time message updates
+-  useEffect(() => {
+-    if (!instance?.name || !remoteJid) return;
+-
+-    const serverUrl = getToken(TOKEN_ID.API_URL);
+-    if (!serverUrl) {
+-      console.error("API URL not found in localStorage");
+-      return;
++    const unique = new Map<string, Message>();
++    for (const message of messages ?? []) {
++      if (message.key?.remoteJid === remoteJid) unique.set(message.key.id || message.id, message);
+     }
+-
+-    const socket = connectSocket(serverUrl);
+-
+-    // Function to update messages from websocket events
+-    const updateMessagesFromWebsocket = (_eventType: string, data: any) => {
+-      if (!instance) return;
+-
+-      if (data.instance !== instance.name) {
+-        return;
+-      }
+-
+-      if (data?.data?.key?.remoteJid !== remoteJid) {
+-        return;
+-      }
+-
+-      const message = data.data;
+-
+-      setRealtimeMessages((prevMessages) => {
+-        // Check if message already exists
+-        const existingIndex = prevMessages.findIndex((msg) => msg.key.id === message.key.id);
+-
+-        if (existingIndex !== -1) {
+-          // Update existing message
+-          const updatedMessages = [...prevMessages];
+-          updatedMessages[existingIndex] = message;
+-          return updatedMessages;
+-        } else {
+-          // Add new message
+-          return [...prevMessages, message];
+-        }
+-      });
+-    };
+-
+-    // Function to update message status (simplified - just log for now)
+-    const updateMessageStatus = (data: any) => {
+-      if (!instance) return;
+-      if (data.instance !== instance.name) return;
+-
+-      console.log("Received message status update:", data);
+-      // TODO: Implement proper message status updates when Message type supports it
+-    };
+-
+-    // Set up event listeners
+-    socket.on("messages.upsert", (data: any) => {
+-      updateMessagesFromWebsocket("messages.upsert", data);
+-    });
+-
+-    socket.on("send.message", (data: any) => {
+-      updateMessagesFromWebsocket("send.message", data);
+-    });
+-
+-    socket.on("messages.update", (data: any) => {
+-      updateMessageStatus(data);
+-    });
+-
+-    socket.connect();
+-
+-    // Cleanup function
+-    return () => {
+-      socket.off("messages.upsert");
+-      socket.off("send.message");
+-      socket.off("messages.update");
+-      disconnectSocket(socket);
+-    };
+-  }, [instance?.name, remoteJid]);
++    return Array.from(unique.values());
++  }, [messages, remoteJid]);
+
+   // Group messages by date
+   const groupedMessages = useMemo(() => {
+@@ -545,21 +457,8 @@ function Messages({ textareaRef, handleTextareaChange, textareaHeight, lastMessa
+   }, [allMessages]);
+
+   useEffect(() => {
+-    if (isSuccess && allMessages) {
+-      scrollToBottom();
+-    }
+-  }, [isSuccess, allMessages, scrollToBottom]);
+-
+-  // Clear selected media and real-time messages when switching chats
+-  useEffect(() => {
+-    setSelectedMedia(null);
+-    setMessageText("");
+-    setRealtimeMessages([]); // Clear real-time messages when switching chats
+-    if (textareaRef.current) {
+-      textareaRef.current.value = "";
+-      handleTextareaChange();
+-    }
+-  }, [remoteJid]);
++    if (following.current && allMessages.length) scrollToBottom();
++  }, [allMessages, scrollToBottom]);
+
+   const renderBubbleRight = (message: Message) => {
+     return (
+@@ -590,18 +489,18 @@ function Messages({ textareaRef, handleTextareaChange, textareaHeight, lastMessa
+   };
+
+   return (
+-    <div className="flex h-full flex-col">
++    <div className="flex min-h-0 flex-1 flex-col">
+       <div className="sticky top-0 bg-background border-b border-border p-3">
+         <div className="flex items-center gap-3">
+           <Avatar className="h-10 w-10">
+-            <AvatarImage src={chat?.profilePicUrl} alt={chat?.pushName || chat?.remoteJid?.split("@")[0]} />
++            <AvatarImage src={chat?.profilePicUrl} alt={chat?.pushName || remoteJid?.split("@")[0]} />
+             <AvatarFallback className="bg-slate-700 text-slate-300 border border-slate-600">
+               <User className="h-5 w-5" />
+             </AvatarFallback>
+           </Avatar>
+           <div className="flex-1 min-w-0">
+-            <div className="font-medium text-sm truncate">{chat?.pushName || chat?.remoteJid?.split("@")[0]}</div>
+-            <div className="text-xs text-muted-foreground truncate">{chat?.remoteJid?.split("@")[0]}</div>
++            <div className="font-medium text-sm truncate">{chat?.pushName || remoteJid?.split("@")[0]}</div>
++            <div className="text-xs text-muted-foreground truncate">{remoteJid?.split("@")[0]}</div>
+           </div>
+           <DropdownMenu>
+             <DropdownMenuTrigger asChild>
+@@ -629,9 +528,15 @@ function Messages({ textareaRef, handleTextareaChange, textareaHeight, lastMessa
+           </DropdownMenu>
+         </div>
+       </div>
+-      <div className="message-container mx-auto flex max-w-4xl flex-1 flex-col gap-2 overflow-y-auto px-2">
+-        {groupedMessages.map((group, groupIndex) => (
+-          <div key={groupIndex}>
++      <div className="message-container mx-auto flex w-full min-h-0 max-w-4xl flex-1 flex-col gap-2 overflow-y-auto px-2"
++        onScroll={({ currentTarget }) => {
++          following.current = currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 64;
++        }}>
++        {isLoading && <p role="status">Carregando mensagens…</p>}
++        {isError && <p role="alert">Erro ao atualizar mensagens.</p>}
++        {messages && !allMessages.length && <p>Nenhuma mensagem.</p>}
++        {groupedMessages.map((group) => (
++          <div key={group.date}>
+             <DateSeparator date={group.date} />
+             <div className="flex flex-col gap-2">
+               {group.messages.map((message) => {
+diff --git a/src/pages/instance/Chat/style.css b/src/pages/instance/Chat/style.css
+index 78bad75..7f4a3e6 100644
+--- a/src/pages/instance/Chat/style.css
++++ b/src/pages/instance/Chat/style.css
+@@ -12,11 +12,11 @@
+ }
+
+ .chat-item:hover {
+-  background-color: #2f2f2f;
++  background-color: hsl(var(--muted));
+ }
+
+ .chat-item.active {
+-  background-color: #2f2f2f;
++  background-color: hsl(var(--muted));
+ }
+
+ .bubble {
+@@ -28,7 +28,8 @@
+ }
+
+ .bubble-right .bubble {
+-  background-color: #0a0a0a;
++  background-color: hsl(var(--primary));
++  color: hsl(var(--primary-foreground));
+   max-width: 100%;
+ }
+
+@@ -38,7 +39,8 @@
+ }
+
+ .bubble-left .bubble {
+-  background-color: #1b1b1b;
++  background-color: hsl(var(--muted));
++  color: hsl(var(--foreground));
+   max-width: 100%;
+ }
+
+@@ -57,7 +59,7 @@
+ }
+
+ .input-message textarea {
+-  background-color: #2f2f2f;
++  background-color: hsl(var(--muted));
+   padding-left: 48px;
+ }
+
+@@ -71,5 +73,5 @@
+   flex: 1;
+   overflow-y: auto;
+   max-height: calc(100vh - 110px);
+-  padding-top: 50px;
++  padding-top: 8px;
+ }
