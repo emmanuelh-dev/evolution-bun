@@ -17,10 +17,25 @@ index 8202174..a32a514 100644
          logger.info('Connection is now AwaitingInitialSync, buffering events');
          ev.buffer();
 diff --git a/lib/Socket/messages-recv.js b/lib/Socket/messages-recv.js
-index f2e2e10284db35d6673995be1eeb10647d68448f..91ffdf6ef5ae4211981db2a73fde625a31b7a09e 100644
+index f2e2e10284db35d6673995be1eeb10647d68448f..76a6d002da3cec3410738c94e2f6ed7fa908756f 100644
 --- a/lib/Socket/messages-recv.js
 +++ b/lib/Socket/messages-recv.js
-@@ -1166,11 +1166,13 @@ export const makeMessagesRecvSocket = (config) => {
+@@ -398,8 +398,12 @@ export const makeMessagesRecvSocket = (config) => {
+     const handleEncryptNotification = async (node) => {
+         const from = node.attrs.from;
+         if (from === S_WHATSAPP_NET) {
+-            const countChild = getBinaryNodeChild(node, 'count');
+-            const count = +countChild.attrs.value;
++            const value = getBinaryNodeChild(node, 'count')?.attrs.value;
++            if (!value || !/^\d+$/.test(value)) {
++                logger.debug('Ignoring encrypt notification without a valid pre-key count');
++                return;
++            }
++            const count = Number(value);
+             const shouldUploadMorePreKeys = count < MIN_PREKEY_COUNT;
+             logger.debug({ count, shouldUploadMorePreKeys }, 'recv pre-key count');
+             if (shouldUploadMorePreKeys) {
+@@ -1166,11 +1170,13 @@ export const makeMessagesRecvSocket = (config) => {
              return exec(node, false).catch(err => onUnexpectedError(err, identifier));
          }
      };
@@ -34,7 +49,7 @@ index f2e2e10284db35d6673995be1eeb10647d68448f..91ffdf6ef5ae4211981db2a73fde625a
              ['notification', handleNotification]
          ]);
          const nodes = [];
-@@ -1189,7 +1191,11 @@ export const makeMessagesRecvSocket = (config) => {
+@@ -1189,7 +1195,11 @@ export const makeMessagesRecvSocket = (config) => {
                          onUnexpectedError(new Error(`unknown offline node type: ${type}`), 'processing offline node');
                          continue;
                      }
@@ -47,7 +62,7 @@ index f2e2e10284db35d6673995be1eeb10647d68448f..91ffdf6ef5ae4211981db2a73fde625a
                  }
                  isProcessing = false;
              };
-@@ -1217,6 +1223,9 @@ export const makeMessagesRecvSocket = (config) => {
+@@ -1217,6 +1227,9 @@ export const makeMessagesRecvSocket = (config) => {
      ws.on('CB:receipt', async (node) => {
          await processNode('receipt', node, 'handling receipt', handleReceipt);
      });
